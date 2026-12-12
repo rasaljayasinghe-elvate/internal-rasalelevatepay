@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { authorizeIngest } from "@/lib/ingest-auth";
 import { DEFAULT_REGION_ID } from "@/lib/regions";
 
 type IngestRow = {
@@ -94,12 +95,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ upserted, unmatchedCreatorCodes });
-}
-
-function authorizeIngest(req: Request): boolean {
-  const key = process.env.INGEST_API_KEY?.trim();
-  if (!key) return false;
-  const auth = req.headers.get("authorization");
-  if (auth === `Bearer ${key}`) return true;
-  return req.headers.get("x-api-key") === key;
 }
