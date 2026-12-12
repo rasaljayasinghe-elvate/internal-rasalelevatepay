@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionUser } from "@/auth";
 import { databaseErrorMessage } from "@/lib/db";
 import { buildEngineeringList, engineeringListToCsv, engineeringListToMarkdown } from "@/lib/engineering";
 
 export async function GET(req: NextRequest) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const format = req.nextUrl.searchParams.get("format") === "csv" ? "csv" : "markdown";
   let groups;
   try {

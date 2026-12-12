@@ -4,22 +4,27 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/calls", label: "Calls", operatorOnly: false },
-  { href: "/calls/new", label: "New call", operatorOnly: true },
-  { href: "/digest", label: "Manager digest", operatorOnly: false },
-  { href: "/engineering", label: "Engineering list", operatorOnly: false },
-  { href: "/activity", label: "Activity sheet", operatorOnly: false },
+  { href: "/", label: "Overview", operatorOnly: false, exact: true },
+  { href: "/content", label: "Content", operatorOnly: false },
+  { href: "/attribution", label: "Attribution", operatorOnly: false },
+  { href: "/discovery", label: "Discovery", operatorOnly: false },
   { href: "/creators", label: "Creators", operatorOnly: false },
   { href: "/campaigns", label: "Campaigns", operatorOnly: false },
+  { href: "/calls", label: "Call Insights", operatorOnly: false },
+  { href: "/calls/new", label: "New call", operatorOnly: true },
+  { href: "/digest", label: "Digest", operatorOnly: false },
+  { href: "/engineering", label: "Engineering", operatorOnly: false },
+  { href: "/activity", label: "Activity", operatorOnly: false },
 ];
 
 export default function NavLinks({ isOperator }: { isOperator: boolean }) {
   const pathname = usePathname();
   const links = LINKS.filter((l) => isOperator || !l.operatorOnly);
 
-  // Longest matching prefix wins, so /calls/new doesn't also light up /calls.
   const active = links
-    .filter((l) => pathname === l.href || pathname.startsWith(`${l.href}/`))
+    .filter((l) =>
+      l.exact ? pathname === l.href : pathname === l.href || pathname.startsWith(`${l.href}/`),
+    )
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (

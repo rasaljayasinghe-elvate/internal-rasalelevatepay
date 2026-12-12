@@ -5,12 +5,28 @@ import type { schema } from "@/lib/db";
 type Creator = typeof schema.creators.$inferSelect;
 type Platform = typeof schema.creatorPlatforms.$inferSelect;
 type Rate = typeof schema.creatorRates.$inferSelect;
+type Region = { id: string; name: string; code: string; currency: string };
 
-export function CreatorFields({ creator }: { creator?: Creator }) {
+export function CreatorFields({
+  creator,
+  regions = [],
+}: {
+  creator?: Creator;
+  regions?: Region[];
+}) {
+  const regionOptions = Object.fromEntries(regions.map((r) => [r.id, `${r.name} (${r.code})`]));
   return (
     <div className="grid gap-4 sm:grid-cols-3">
       <TextInput label="Name" name="name" required defaultValue={creator?.name} className="sm:col-span-2" />
       <Select label="Call" name="decision" options={DECISION_LABEL} defaultValue={creator?.decision ?? "hold"} />
+      {regions.length > 0 && (
+        <Select
+          label="Region"
+          name="regionId"
+          options={{ "": "—", ...regionOptions }}
+          defaultValue={creator?.regionId ?? ""}
+        />
+      )}
       <TextArea
         label="Condition or reason"
         name="notes"
@@ -19,11 +35,30 @@ export function CreatorFields({ creator }: { creator?: Creator }) {
         className="sm:col-span-2"
       />
       <TextInput
-        label="Audience in Sri Lanka (%)"
-        name="slAudiencePct"
+        label="Target-region audience (%)"
+        name="targetRegionAudiencePct"
         inputMode="decimal"
-        defaultValue={creator?.slAudiencePct ?? ""}
-        hint="Modash estimate, if known"
+        defaultValue={creator?.targetRegionAudiencePct ?? ""}
+        hint="Share of audience in the campaign region"
+      />
+      <TextInput
+        label="Creator / UTM code"
+        name="creatorCode"
+        defaultValue={creator?.creatorCode ?? ""}
+        placeholder="e.g. hesara_sl"
+      />
+      <TextInput
+        label="Dub link id"
+        name="dubLinkId"
+        defaultValue={creator?.dubLinkId ?? ""}
+        placeholder="link_…"
+      />
+      <TextInput
+        label="Dub short URL"
+        name="dubShortUrl"
+        defaultValue={creator?.dubShortUrl ?? ""}
+        placeholder="https://dub.sh/…"
+        className="sm:col-span-2"
       />
     </div>
   );
@@ -50,11 +85,17 @@ export function PlatformFields({ platform }: { platform?: Platform }) {
   );
 }
 
-export function RateFields({ rate }: { rate?: Rate }) {
+export function RateFields({ rate, defaultCurrency = "LKR" }: { rate?: Rate; defaultCurrency?: string }) {
   return (
     <div className="grid gap-3 sm:grid-cols-4">
       <TextInput label="Package" name="label" required defaultValue={rate?.label ?? ""} placeholder="e.g. 3-platform package" className="sm:col-span-2" />
-      <TextInput label="LKR" name="amountLkr" inputMode="decimal" defaultValue={rate?.amountLkr ?? ""} />
+      <TextInput
+        label="Local amount"
+        name="amountLocal"
+        inputMode="decimal"
+        defaultValue={rate?.amountLocal ?? ""}
+      />
+      <TextInput label="Currency" name="currency" defaultValue={rate?.currency ?? defaultCurrency} />
       <TextInput label="USD" name="amountUsd" inputMode="decimal" defaultValue={rate?.amountUsd ?? ""} />
       <TextInput
         label="What it includes"

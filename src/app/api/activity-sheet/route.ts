@@ -13,7 +13,10 @@ import {
 
 export async function POST(req: Request) {
   const user = await getSessionUser();
-  if (user?.role !== "operator") {
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (user.role !== "operator") {
     return NextResponse.json({ error: "Only operators can upload the activity sheet." }, { status: 403 });
   }
 

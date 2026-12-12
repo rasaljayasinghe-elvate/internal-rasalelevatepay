@@ -1,8 +1,12 @@
 import ActionForm from "@/components/ActionForm";
 import { createCampaign } from "@/lib/campaign-actions";
+import { listRegions } from "@/lib/regions";
 import { CampaignFields } from "../CampaignFields";
 
-export default function NewCampaignPage() {
+export const dynamic = "force-dynamic";
+
+export default async function NewCampaignPage() {
+  const regions = await listRegions();
   return (
     <div>
       <h1 className="text-2xl font-bold tracking-tight">New campaign</h1>
@@ -14,7 +18,7 @@ export default function NewCampaignPage() {
         submitLabel="Create campaign"
         className="mt-6 rounded-xl border border-neutral-200 bg-white p-4"
       >
-        <CampaignFields />
+        <CampaignFields regions={regions} />
       </ActionForm>
     </div>
   );

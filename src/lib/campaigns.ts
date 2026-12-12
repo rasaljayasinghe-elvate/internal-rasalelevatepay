@@ -148,7 +148,11 @@ export function lodgeSummary(progress: LodgeProgress): string | null {
 type DeliverableLike = { status: string; views: number | null };
 type BookingLike = {
   status: string;
-  agreedLkr: string | null;
+  agreedLocal?: string | null;
+  agreedUsd?: string | null;
+  /** @deprecated use agreedLocal — kept for call sites mid-migration */
+  agreedLkr?: string | null;
+  clicks?: number | null;
   signups: number | null;
   kycCompletions: number | null;
   firstDeposits: number | null;
@@ -156,6 +160,9 @@ type BookingLike = {
 };
 
 export type BookingMetrics = {
+  spendLocal: number | null;
+  spendUsd: number | null;
+  /** Alias of spendLocal for existing UI that still says LKR. */
   spendLkr: number | null;
   promised: number;
   live: number;
@@ -163,25 +170,33 @@ export type BookingMetrics = {
   views: number | null;
   costPer1kViews: number | null;
   costPerSignup: number | null;
+  costPerSignupUsd: number | null;
+  costPerFundedUsd: number | null;
 };
 
 export function bookingMetrics(b: BookingLike): BookingMetrics {
-  const spendLkr = toNumber(b.agreedLkr);
+  const spendLocal = toNumber(b.agreedLocal ?? b.agreedLkr);
+  const spendUsd = toNumber(b.agreedUsd);
   const live = b.deliverables.filter((d) => d.status === "live");
   const views = sumOrNull(live.map((d) => d.views));
   return {
-    spendLkr,
+    spendLocal,
+    spendUsd,
+    spendLkr: spendLocal,
     promised: b.deliverables.length,
     live: live.length,
     missed: b.deliverables.filter((d) => d.status === "missed").length,
     views,
-    costPer1kViews: spendLkr != null && views ? (spendLkr / views) * 1000 : null,
-    costPerSignup: spendLkr != null && b.signups ? spendLkr / b.signups : null,
+    costPer1kViews: spendLocal != null && views ? (spendLocal / views) * 1000 : null,
+    costPerSignup: spendLocal != null && b.signups ? spendLocal / b.signups : null,
+    costPerSignupUsd: spendUsd != null && b.signups ? spendUsd / b.signups : null,
+    costPerFundedUsd: spendUsd != null && b.firstDeposits ? spendUsd / b.firstDeposits : null,
   };
 }
 
 export type CampaignTotals = BookingMetrics & {
   creators: number;
+  clicks: number | null;
   signups: number | null;
   kycCompletions: number | null;
   firstDeposits: number | null;
@@ -197,22 +212,37 @@ export function campaignTotals(bookings: BookingLike[]): CampaignTotals {
   const per = active.map(bookingMetrics);
   const views = sumOrNull(per.map((m) => m.views));
   const signups = sumOrNull(active.map((b) => b.signups));
-  const spendWithViews = sumOrNull(per.filter((m) => m.views).map((m) => m.spendLkr));
+  const firstDeposits = sumOrNull(active.map((b) => b.firstDeposits));
+  const spendWithViews = sumOrNull(per.filter((m) => m.views).map((m) => m.spendLocal));
   const spendWithSignups = sumOrNull(
-    active.filter((b) => b.signups).map((b) => toNumber(b.agreedLkr)),
+    active.filter((b) => b.signups).map((b) => toNumber(b.agreedLocal ?? b.agreedLkr)),
   );
+  const spendUsdWithSignups = sumOrNull(
+    active.filter((b) => b.signups).map((b) => toNumber(b.agreedUsd)),
+  );
+  const spendUsdWithFunded = sumOrNull(
+    active.filter((b) => b.firstDeposits).map((b) => toNumber(b.agreedUsd)),
+  );
+  const spendLocal = sumOrNull(per.map((m) => m.spendLocal));
+  const spendUsd = sumOrNull(per.map((m) => m.spendUsd));
   return {
     creators: active.length,
-    spendLkr: sumOrNull(per.map((m) => m.spendLkr)),
+    spendLocal,
+    spendUsd,
+    spendLkr: spendLocal,
     promised: per.reduce((n, m) => n + m.promised, 0),
     live: per.reduce((n, m) => n + m.live, 0),
     missed: per.reduce((n, m) => n + m.missed, 0),
     views,
     costPer1kViews: spendWithViews != null && views ? (spendWithViews / views) * 1000 : null,
+    clicks: sumOrNull(active.map((b) => b.clicks)),
     signups,
     kycCompletions: sumOrNull(active.map((b) => b.kycCompletions)),
-    firstDeposits: sumOrNull(active.map((b) => b.firstDeposits)),
+    firstDeposits,
     costPerSignup: spendWithSignups != null && signups ? spendWithSignups / signups : null,
+    costPerSignupUsd: spendUsdWithSignups != null && signups ? spendUsdWithSignups / signups : null,
+    costPerFundedUsd:
+      spendUsdWithFunded != null && firstDeposits ? spendUsdWithFunded / firstDeposits : null,
   };
 }
 

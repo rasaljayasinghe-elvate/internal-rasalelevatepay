@@ -1,7 +1,6 @@
-// Seeds sample users so /calls/new has something to pick from in local dev,
-// plus the Sri Lanka creator shortlist (decision paper, data as of
-// 12 October 2026) and its buy-now campaign. Fixed ids make it safe to
-// re-run. Run with: npx tsx src/lib/db/seed.ts
+// Idempotent seed: regions (SL live + LatAm pilot/planned), sample users,
+// Sri Lanka creator shortlist, and the November 2026 SL baseline campaign.
+// Does not invent signup/click numbers. Run with: npm run db:seed
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, schema } from "./index";
 
@@ -14,7 +13,7 @@ type SeedCreator = {
   name: string;
   decision: Decision;
   notes: string;
-  slAudiencePct?: number;
+  targetRegionAudiencePct?: number;
   platforms: {
     platform: Platform;
     fit: Fit;
@@ -23,7 +22,7 @@ type SeedCreator = {
     avgViews?: number;
     engagementPct?: number;
   }[];
-  rates: { key: string; label: string; amountLkr: number; amountUsd?: number; includes?: string }[];
+  rates: { key: string; label: string; amountLocal: number; amountUsd?: number; includes?: string }[];
 };
 
 // Engagement is the lower of the two tool checks, and avg views the
@@ -34,15 +33,15 @@ const CREATORS: SeedCreator[] = [
     name: "Hesara Yagi",
     decision: "buy_now",
     notes: "Only creator strong on all three platforms. Ask for the iPhone-videography version. Week 1 slot.",
-    slAudiencePct: 89.8,
+    targetRegionAudiencePct: 89.8,
     platforms: [
       { platform: "instagram", fit: "strong", followers: 49_000, avgViews: 69_000, engagementPct: 5.3 },
       { platform: "tiktok", fit: "strong", followers: 257_500, avgViews: 206_000, engagementPct: 8.9 },
       { platform: "facebook", fit: "strong", handle: "hesara.yagi", followers: 92_000 },
     ],
     rates: [
-      { key: "pkg", label: "3-platform package", amountLkr: 160_000, amountUsd: 484, includes: "TikTok, Instagram and Facebook" },
-      { key: "fb", label: "Facebook reel", amountLkr: 70_000, includes: "Already inside the 3-platform package" },
+      { key: "pkg", label: "3-platform package", amountLocal: 160_000, amountUsd: 484, includes: "TikTok, Instagram and Facebook" },
+      { key: "fb", label: "Facebook reel", amountLocal: 70_000, includes: "Already inside the 3-platform package" },
     ],
   },
   {
@@ -56,8 +55,8 @@ const CREATORS: SeedCreator[] = [
       { platform: "facebook", fit: "unverified", handle: "FDO Show", followers: 186_000 },
     ],
     rates: [
-      { key: "pkg", label: "Instagram + TikTok", amountLkr: 140_000, amountUsd: 424 },
-      { key: "fb", label: "Facebook add-on", amountLkr: 20_000, includes: "Only if the FDO Show page is confirmed as his" },
+      { key: "pkg", label: "Instagram + TikTok", amountLocal: 140_000, amountUsd: 424 },
+      { key: "fb", label: "Facebook add-on", amountLocal: 20_000, includes: "Only if the FDO Show page is confirmed as his" },
     ],
   },
   {
@@ -71,8 +70,8 @@ const CREATORS: SeedCreator[] = [
       { platform: "facebook", fit: "none" },
     ],
     rates: [
-      { key: "pkg", label: "Instagram reel", amountLkr: 20_000, amountUsd: 61 },
-      { key: "tt", label: "TikTok add-on", amountLkr: 25_000, includes: "Only after she shares TikTok screenshots" },
+      { key: "pkg", label: "Instagram reel", amountLocal: 20_000, amountUsd: 61 },
+      { key: "tt", label: "TikTok add-on", amountLocal: 25_000, includes: "Only after she shares TikTok screenshots" },
     ],
   },
   {
@@ -80,15 +79,15 @@ const CREATORS: SeedCreator[] = [
     name: "Anderson Kirubaharan",
     decision: "test",
     notes: "The two tools disagree on his Instagram engagement (14.7% vs 4.1%). Get the 30K content-reuse fee written into the deal.",
-    slAudiencePct: 85.8,
+    targetRegionAudiencePct: 85.8,
     platforms: [
       { platform: "instagram", fit: "strong", followers: 91_000, avgViews: 48_000, engagementPct: 4.1 },
       { platform: "tiktok", fit: "weak", followers: 89_600, avgViews: 12_800, engagementPct: 8.1 },
       { platform: "facebook", fit: "weak", handle: "anderson.kirubaharan", followers: 8_500 },
     ],
     rates: [
-      { key: "pkg", label: "Instagram + TikTok", amountLkr: 120_000, amountUsd: 363 },
-      { key: "reuse", label: "Content-reuse fee", amountLkr: 30_000 },
+      { key: "pkg", label: "Instagram + TikTok", amountLocal: 120_000, amountUsd: 363 },
+      { key: "reuse", label: "Content-reuse fee", amountLocal: 30_000 },
     ],
   },
   {
@@ -96,15 +95,15 @@ const CREATORS: SeedCreator[] = [
     name: "Navidi Rapiyael",
     decision: "test",
     notes: "Best TikTok value after Hesara. Boosting rights included. Add Facebook only with her insights.",
-    slAudiencePct: 83.7,
+    targetRegionAudiencePct: 83.7,
     platforms: [
       { platform: "instagram", fit: "ok", followers: 72_000, avgViews: 23_000, engagementPct: 1.6 },
       { platform: "tiktok", fit: "ok", followers: 46_600, avgViews: 27_400, engagementPct: 7.3 },
       { platform: "facebook", fit: "unverified", handle: "Navidirapiyael", followers: 35_700 },
     ],
     rates: [
-      { key: "pkg", label: "TikTok + Instagram", amountLkr: 100_000, amountUsd: 302, includes: "Boosting rights included" },
-      { key: "fb", label: "Facebook add-on", amountLkr: 25_000, includes: "Only with her insights" },
+      { key: "pkg", label: "TikTok + Instagram", amountLocal: 100_000, amountUsd: 302, includes: "Boosting rights included" },
+      { key: "fb", label: "Facebook add-on", amountLocal: 25_000, includes: "Only with her insights" },
     ],
   },
   {
@@ -112,28 +111,28 @@ const CREATORS: SeedCreator[] = [
     name: "Sanuliya",
     decision: "test",
     notes: "Confirm which platforms 210K covers. Engagement split across the tools (0.9% vs 5.2% on Instagram). Only 17 comments against 2.1K likes on TikTok, so spot check before paying.",
-    slAudiencePct: 89.7,
+    targetRegionAudiencePct: 89.7,
     platforms: [
       { platform: "instagram", fit: "ok", followers: 80_000, avgViews: 87_000, engagementPct: 0.9 },
       { platform: "tiktok", fit: "ok", followers: 245_400, avgViews: 24_900, engagementPct: 9.8 },
       { platform: "facebook", fit: "none" },
     ],
-    rates: [{ key: "pkg", label: "Package (scope not in tracker)", amountLkr: 210_000, amountUsd: 635 }],
+    rates: [{ key: "pkg", label: "Package (scope not in tracker)", amountLocal: 210_000, amountUsd: 635 }],
   },
   {
     id: "cr_sherangi",
     name: "Sherangi Natasha",
     decision: "rescope",
     notes: "Costs LKR 5,700 per 1K views on Instagram + TikTok. Ask to move to TikTok-only (70,000).",
-    slAudiencePct: 85.8,
+    targetRegionAudiencePct: 85.8,
     platforms: [
       { platform: "instagram", fit: "weak", followers: 114_000, avgViews: 10_400, engagementPct: 0.4 },
       { platform: "tiktok", fit: "ok", followers: 175_400, avgViews: 18_600, engagementPct: 9.4 },
       { platform: "facebook", fit: "unverified", handle: "Sherangi Natasha", followers: 40_000 },
     ],
     rates: [
-      { key: "pkg", label: "Agreed 3-platform", amountLkr: 170_000, amountUsd: 514 },
-      { key: "tt", label: "TikTok only (proposed)", amountLkr: 70_000 },
+      { key: "pkg", label: "Agreed 3-platform", amountLocal: 170_000, amountUsd: 514 },
+      { key: "tt", label: "TikTok only (proposed)", amountLocal: 70_000 },
     ],
   },
   {
@@ -146,20 +145,20 @@ const CREATORS: SeedCreator[] = [
       { platform: "tiktok", fit: "weak", followers: 19_300, avgViews: 8_500, engagementPct: 6.7 },
       { platform: "facebook", fit: "none" },
     ],
-    rates: [{ key: "pkg", label: "Instagram reel", amountLkr: 50_000 }],
+    rates: [{ key: "pkg", label: "Instagram reel", amountLocal: 50_000 }],
   },
   {
     id: "cr_shaveena",
     name: "Shaveena Boange",
     decision: "hold",
     notes: "No reach case. Lowest Sri Lankan audience on the list (63%).",
-    slAudiencePct: 63.2,
+    targetRegionAudiencePct: 63.2,
     platforms: [
       { platform: "instagram", fit: "weak", avgViews: 18_000 },
       { platform: "tiktok", fit: "weak", followers: 8_500, avgViews: 7_200, engagementPct: 6.9 },
       { platform: "facebook", fit: "none" },
     ],
-    rates: [{ key: "pkg", label: "Instagram reel", amountLkr: 65_000 }],
+    rates: [{ key: "pkg", label: "Instagram reel", amountLocal: 65_000 }],
   },
   {
     id: "cr_megara",
@@ -171,33 +170,33 @@ const CREATORS: SeedCreator[] = [
       { platform: "tiktok", fit: "weak", avgViews: 1_700 },
       { platform: "facebook", fit: "none", handle: "megaraaah", followers: 431 },
     ],
-    rates: [{ key: "pkg", label: "Instagram + TikTok", amountLkr: 40_000, includes: "Instagram video + story option" }],
+    rates: [{ key: "pkg", label: "Instagram + TikTok", amountLocal: 40_000, includes: "Instagram video + story option" }],
   },
   {
     id: "cr_chamanthi",
     name: "Chamanthi Bandara",
     decision: "hold",
     notes: "No reach case. Revisit only as a cheap UGC asset. First-check figure of 24K average likes was a glitch.",
-    slAudiencePct: 87.3,
+    targetRegionAudiencePct: 87.3,
     platforms: [
       { platform: "instagram", fit: "weak", avgViews: 4_100, engagementPct: 1.6 },
       { platform: "tiktok", fit: "weak", avgViews: 2_400 },
       { platform: "facebook", fit: "none" },
     ],
-    rates: [{ key: "pkg", label: "Instagram reel", amountLkr: 35_000 }],
+    rates: [{ key: "pkg", label: "Instagram reel", amountLocal: 35_000 }],
   },
   {
     id: "cr_yasasi",
     name: "Yasasi Kushlani",
     decision: "hold",
     notes: "No reach case at LKR 6,723 per 1K views. No TikTok found; Facebook page inactive since 2019.",
-    slAudiencePct: 87.0,
+    targetRegionAudiencePct: 87.0,
     platforms: [
       { platform: "instagram", fit: "weak", avgViews: 11_900 },
       { platform: "tiktok", fit: "none" },
       { platform: "facebook", fit: "none", handle: "yasassy96", followers: 2_100 },
     ],
-    rates: [{ key: "pkg", label: "Instagram reel", amountLkr: 80_000 }],
+    rates: [{ key: "pkg", label: "Instagram reel", amountLocal: 80_000 }],
   },
   {
     id: "cr_thaveesha",
@@ -205,7 +204,7 @@ const CREATORS: SeedCreator[] = [
     decision: "skipped",
     notes: "TikTok is her target but no averages and no Instagram figures. Unlocks with: TikTok analytics screenshot.",
     platforms: [{ platform: "tiktok", fit: "unverified", followers: 67_300 }],
-    rates: [{ key: "pkg", label: "TikTok video", amountLkr: 50_000 }],
+    rates: [{ key: "pkg", label: "TikTok video", amountLocal: 50_000 }],
   },
   {
     id: "cr_dinithi",
@@ -244,20 +243,20 @@ const CREATORS: SeedCreator[] = [
   },
 ];
 
-const CAMPAIGN_ID = "cmp_sl_oct_2026";
+const CAMPAIGN_ID = "cmp_sl_nov_2026";
 
 // Buy-now set. Deliverables assume one post per platform in each package.
 const BOOKINGS: {
   creatorId: string;
   rateKey: string;
-  agreedLkr: number;
+  agreedLocal: number;
   notes?: string;
   posts: { platform: Platform; format: "reel" | "video" }[];
 }[] = [
   {
     creatorId: "cr_hesara",
     rateKey: "pkg",
-    agreedLkr: 160_000,
+    agreedLocal: 160_000,
     posts: [
       { platform: "tiktok", format: "video" },
       { platform: "instagram", format: "reel" },
@@ -267,7 +266,7 @@ const BOOKINGS: {
   {
     creatorId: "cr_viren",
     rateKey: "pkg",
-    agreedLkr: 140_000,
+    agreedLocal: 140_000,
     notes: "50% advance on contract, after he confirms his TikTok handle and Facebook page.",
     posts: [
       { platform: "instagram", format: "reel" },
@@ -277,7 +276,7 @@ const BOOKINGS: {
   {
     creatorId: "cr_lelumi",
     rateKey: "pkg",
-    agreedLkr: 20_000,
+    agreedLocal: 20_000,
     posts: [{ platform: "instagram", format: "reel" }],
   },
 ];
@@ -288,10 +287,13 @@ async function seedUsers() {
     .values([
       {
         userId: "u_1001",
+        regionId: "reg_sl",
         signupDate: "2026-09-01",
         kycStatus: "verified",
         firstDepositDate: "2026-09-03",
         totalDeposited: "1200.00",
+        totalDepositedUsd: "1200.00",
+        currency: "USD",
         payoutCount: 2,
         lastActiveDate: "2026-10-05",
         activity: "active",
@@ -299,6 +301,7 @@ async function seedUsers() {
       },
       {
         userId: "u_1002",
+        regionId: "reg_sl",
         signupDate: "2026-09-20",
         kycStatus: "pending",
         activity: "not_activated",
@@ -306,10 +309,13 @@ async function seedUsers() {
       },
       {
         userId: "u_1003",
+        regionId: "reg_sl",
         signupDate: "2026-07-01",
         kycStatus: "verified",
         firstDepositDate: "2026-07-05",
         totalDeposited: "300.00",
+        totalDepositedUsd: "300.00",
+        currency: "USD",
         payoutCount: 1,
         lastActiveDate: "2026-08-01",
         activity: "dormant",
@@ -326,9 +332,10 @@ async function seedCreators() {
       CREATORS.map((c) => ({
         id: c.id,
         name: c.name,
+        regionId: "reg_sl",
         decision: c.decision,
         notes: c.notes,
-        slAudiencePct: c.slAudiencePct?.toString(),
+        targetRegionAudiencePct: c.targetRegionAudiencePct?.toString(),
       })),
     )
     .onConflictDoNothing();
@@ -352,7 +359,8 @@ async function seedCreators() {
       id: `${c.id}_rate_${r.key}`,
       creatorId: c.id,
       label: r.label,
-      amountLkr: String(r.amountLkr),
+      amountLocal: String(r.amountLocal),
+      currency: "LKR",
       amountUsd: r.amountUsd?.toString(),
       includes: r.includes,
     })),
@@ -365,12 +373,14 @@ async function seedCampaign() {
     .insert(schema.campaigns)
     .values({
       id: CAMPAIGN_ID,
-      name: "Sri Lanka creators · Oct 2026",
+      name: "Sri Lanka creators · Nov 2026",
       status: "planning",
+      regionId: "reg_sl",
+      startDate: "2026-11-01",
+      endDate: "2026-11-30",
       notes:
-        "Buy-now set from the 12 Oct shortlist: Hesara, Viren and Lelumi (LKR 320,000, about $968). " +
-        "Hesara and Navidi are lodged for a 27 Oct go-live. Tests still to confirm: Anderson and Sanuliya. " +
-        "Review after week 1 on signups, cost per signup, KYC completion and first deposits.",
+        "November 2026 Sri Lanka baseline from the shortlist (Hesara, Viren, Lelumi buy-now; Hesara + Navidi lodged). " +
+        "Spend is seeded from agreed packages. Clicks, signups, KYC and deposits are NOT invented — sync from Dub + Activity Sheet.",
     })
     .onConflictDoNothing();
 
@@ -383,7 +393,9 @@ async function seedCampaign() {
         campaignId: CAMPAIGN_ID,
         creatorId: b.creatorId,
         rateId: `${b.creatorId}_rate_${b.rateKey}`,
-        agreedLkr: String(b.agreedLkr),
+        agreedLocal: String(b.agreedLocal),
+        currency: "LKR",
+        agreedUsd: null,
         status: "quoted",
         notes: b.notes,
       })
@@ -410,7 +422,7 @@ async function seedCampaign() {
 const ACTIVE_DEALS: {
   creatorId: string;
   rateKey: string;
-  agreedLkr: number;
+  agreedLocal: number;
   goLiveDate: string;
   deliverableSummary: string;
   emailUrl: string;
@@ -420,7 +432,7 @@ const ACTIVE_DEALS: {
   {
     creatorId: "cr_hesara",
     rateKey: "pkg",
-    agreedLkr: 160_000,
+    agreedLocal: 160_000,
     goLiveDate: "2026-10-27",
     deliverableSummary: "All-in package across 3 platforms. The welcome email does not list the exact pieces.",
     emailUrl:
@@ -436,7 +448,7 @@ const ACTIVE_DEALS: {
   {
     creatorId: "cr_navidi",
     rateKey: "pkg",
-    agreedLkr: 100_000,
+    agreedLocal: 100_000,
     goLiveDate: "2026-10-27",
     deliverableSummary: "Instagram and TikTok. The welcome email does not list the exact pieces.",
     emailUrl:
@@ -470,7 +482,9 @@ async function lodgeActiveDeals() {
     const fields = {
       lodged: true,
       status: "confirmed" as const,
-      agreedLkr: String(deal.agreedLkr),
+      agreedLocal: String(deal.agreedLocal),
+      currency: "LKR",
+      agreedUsd: null,
       rateId: `${deal.creatorId}_rate_${deal.rateKey}`,
       goLiveDate: deal.goLiveDate,
       deliverableSummary: deal.deliverableSummary,
@@ -515,11 +529,50 @@ async function lodgeActiveDeals() {
   }
 }
 
+async function seedRegions() {
+  const { REGION_CATALOGUE } = await import("../regions");
+  for (const r of REGION_CATALOGUE) {
+    await db
+      .insert(schema.regions)
+      .values({
+        id: r.id,
+        code: r.code,
+        name: r.name,
+        currency: r.currency,
+        fxRateToUsd: r.fxRateToUsd,
+        language: r.language,
+        timezone: r.timezone,
+        status: r.status,
+        metaIgAccountId: r.metaIgAccountId,
+        metaFbPageId: r.metaFbPageId,
+        metaAdAccountId: r.metaAdAccountId,
+      })
+      .onConflictDoUpdate({
+        target: schema.regions.id,
+        set: {
+          code: r.code,
+          name: r.name,
+          currency: r.currency,
+          fxRateToUsd: r.fxRateToUsd,
+          language: r.language,
+          timezone: r.timezone,
+          status: r.status,
+        },
+      });
+  }
+}
+
 async function main() {
+  await seedRegions();
   await seedUsers();
   await seedCreators();
   await seedCampaign();
-  console.log(`Seeded sample users, ${CREATORS.length} creators and the Oct 2026 campaign.`);
+  console.log(
+    `Seeded regions, sample users, ${CREATORS.length} Sri Lanka creators and the Nov 2026 baseline campaign.`,
+  );
+  console.log(
+    "Note: signup/click numbers are intentionally left blank — fill from Dub + Activity Sheet, do not invent.",
+  );
   process.exit(0);
 }
 
