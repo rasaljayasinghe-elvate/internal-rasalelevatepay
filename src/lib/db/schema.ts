@@ -73,7 +73,12 @@ export const candidateStatusEnum = pgEnum("candidate_status", [
   "briefed",
 ]);
 
-export const contentSourceEnum = pgEnum("content_source", ["meta", "metricool", "manual"]);
+export const contentSourceEnum = pgEnum("content_source", [
+  "meta",
+  "metricool",
+  "manual",
+  "apify",
+]);
 
 // --- Regions ------------------------------------------------------------
 

@@ -70,6 +70,8 @@ for reference; new schema changes should land as Netlify migrations (or
 
 - `GET|POST /api/cron/sync` — Meta + Dub + Apify (header `Authorization: Bearer $CRON_SECRET`)
 - `POST /api/ingest/signups` — signup webhook (`Authorization: Bearer $INGEST_API_KEY` or `x-api-key`)
+- `POST /api/ingest/content` — content performance upsert (`posts[]`; same `INGEST_API_KEY`)
+- `POST /api/ingest/creators` — creators + campaign spend upsert (`creators[]` / `campaigns[]`; same key)
 
 Human-in-the-loop only: discovery never auto-sends outreach or spends budget.
 
