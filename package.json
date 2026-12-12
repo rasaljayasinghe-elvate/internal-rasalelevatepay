@@ -13,6 +13,7 @@
     "db:up": "pg_ctl -D .localdb -l .localdb/log.txt -o \"-p 54329 -k $(pwd)/.localdb\" start"
   },
   "dependencies": {
+    "@netlify/database": "^2.0.4",
     "drizzle-orm": "^0.45.3",
     "next": "16.4.0",
     "postgres": "^3.4.9",
