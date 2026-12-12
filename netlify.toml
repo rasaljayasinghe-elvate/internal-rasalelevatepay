@@ -2,4 +2,4 @@
 # secret scanning can false-positive on .env.example / README examples.
 [build.environment]
   SECRETS_SCAN_OMIT_KEYS = "AUTH_ALLOWED_EMAILS,ALLOWED_EMAIL_DOMAIN"
-  SECRETS_SCAN_OMIT_PATHS = ".env.example,README.md,drizzle/0001_multi_region_control_centre.sql"
+  SECRETS_SCAN_OMIT_PATHS = ".env.example,README.md,drizzle/0001_multi_region_control_centre.sql,netlify/database/migrations/20261212000002_seed_baseline.sql"

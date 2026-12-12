@@ -1,14 +1,26 @@
+import { getConnectionString } from "@netlify/database";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
 
-function createDb() {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error("DATABASE_URL is not set — point it at your Neon Postgres instance.");
+function resolveConnectionString(): string {
+  try {
+    return getConnectionString();
+  } catch {
+    // Outside Netlify (local build / next build) NETLIFY_DB_URL may be unset.
   }
-  // prepare: false is required for Neon's pooled connections (PgBouncer).
-  // Direct connections work with it too.
+  const fallback = process.env.NETLIFY_DB_URL || process.env.DATABASE_URL;
+  if (!fallback) {
+    throw new Error(
+      "NETLIFY_DB_URL (or DATABASE_URL) is not set — Netlify Database injects NETLIFY_DB_URL on deploy; use DATABASE_URL for local Postgres.",
+    );
+  }
+  return fallback;
+}
+
+function createDb() {
+  const connectionString = resolveConnectionString();
+  // prepare: false keeps pooled / PgBouncer-style connections happy.
   return drizzle(postgres(connectionString, { max: 1, prepare: false }), { schema });
 }
 
@@ -16,11 +28,15 @@ function createDb() {
 export function databaseErrorMessage(err: unknown): string {
   console.error(err);
   const text = collectErrorText(err);
-  if (text.includes("DATABASE_URL is not set")) {
-    return "DATABASE_URL is not set, so this page cannot read the database.";
+  if (
+    text.includes("NETLIFY_DB_URL (or DATABASE_URL) is not set") ||
+    text.includes("DATABASE_URL is not set") ||
+    text.includes("has not been configured to use Netlify Database")
+  ) {
+    return "NETLIFY_DB_URL (or DATABASE_URL) is not set, so this page cannot read the database.";
   }
   if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Connection terminated|could not connect|connect E/i.test(text)) {
-    return "The database is not reachable. Check that Postgres is running and DATABASE_URL is correct.";
+    return "The database is not reachable. Check that Postgres is running and NETLIFY_DB_URL / DATABASE_URL is correct.";
   }
   return "This page could not load data from the database.";
 }
