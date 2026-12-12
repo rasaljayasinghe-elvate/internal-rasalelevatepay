@@ -42,6 +42,7 @@ import {
 } from "@/lib/campaigns";
 import { metricoolConfig } from "@/lib/metricool";
 import { databaseErrorMessage, db, schema } from "@/lib/db";
+import { listRegions } from "@/lib/regions";
 import { BookingFields, CampaignFields, DeliverableFields, LodgeFields } from "../CampaignFields";
 import AddBookingForm from "./AddBookingForm";
 
@@ -87,6 +88,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
     );
   }
   if (!campaign) notFound();
+  const regions = await listRegions();
 
   const totals = campaignTotals(campaign.bookings);
   const lodge = lodgeProgress(campaign.bookings);
@@ -104,7 +106,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       id: c.id,
       name: c.name,
       decision: c.decision,
-      rates: c.rates.map((r) => ({ id: r.id, label: r.label, amountLkr: r.amountLkr })),
+      rates: c.rates.map((r) => ({ id: r.id, label: r.label, amountLocal: r.amountLocal })),
     }));
 
   return (
@@ -226,9 +228,9 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
                   {b.creator.name}
                 </Link>
                 <div className="mt-0.5 text-sm text-neutral-600">
-                  {b.rate ? `${b.rate.label} · quoted ${formatLkr(b.rate.amountLkr)}` : "No package picked"}
+                  {b.rate ? `${b.rate.label} · quoted ${formatLkr(b.rate.amountLocal)}` : "No package picked"}
                   {" · agreed "}
-                  {formatLkr(b.agreedLkr)}
+                  {formatLkr(b.agreedLocal)}
                 </div>
                 {b.notes && <p className="mt-1 whitespace-pre-line text-sm text-neutral-700">{b.notes}</p>}
               </div>
@@ -389,7 +391,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         <summary className="cursor-pointer text-sm font-medium text-brand">Edit campaign</summary>
         <ActionForm action={updateCampaign} submitLabel="Save campaign" className="mt-4">
           <input type="hidden" name="id" value={campaign.id} />
-          <CampaignFields campaign={campaign} />
+          <CampaignFields campaign={campaign} regions={regions} />
         </ActionForm>
         <ActionForm
           action={deleteCampaign}

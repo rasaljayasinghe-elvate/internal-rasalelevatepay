@@ -122,9 +122,13 @@ const PAYMENT_STATUSES = schema.paymentStatusEnum.enumValues;
 function creatorFields(fd: FormData) {
   return {
     name: required(fd, "name", "Name"),
+    regionId: text(fd, "regionId"),
     decision: oneOf(fd, "decision", DECISIONS, "decision"),
     notes: text(fd, "notes"),
-    slAudiencePct: numeric(fd, "slAudiencePct", "Audience in Sri Lanka"),
+    targetRegionAudiencePct: numeric(fd, "targetRegionAudiencePct", "Target-region audience"),
+    dubLinkId: text(fd, "dubLinkId"),
+    dubShortUrl: link(fd, "dubShortUrl", "Dub short URL"),
+    creatorCode: text(fd, "creatorCode"),
   };
 }
 
@@ -197,9 +201,12 @@ export async function deletePlatform(_: ActionState, fd: FormData): Promise<Acti
 // --- Quoted rates ---------------------------------------------------------
 
 function rateFields(fd: FormData) {
+  const amountLocal =
+    numeric(fd, "amountLocal", "Local amount") ?? numeric(fd, "amountLkr", "Local amount");
   return {
     label: required(fd, "label", "Package"),
-    amountLkr: numeric(fd, "amountLkr", "LKR amount"),
+    amountLocal,
+    currency: text(fd, "currency") ?? "LKR",
     amountUsd: numeric(fd, "amountUsd", "USD amount"),
     includes: text(fd, "includes"),
   };
@@ -244,11 +251,14 @@ function campaignFields(fd: FormData) {
   }
   return {
     name: required(fd, "name", "Name"),
+    regionId: text(fd, "regionId"),
     status: oneOf(fd, "status", CAMPAIGN_STATUSES, "status"),
     startDate,
     endDate,
     notes: text(fd, "notes"),
     metricoolBlogId: blogId,
+    dubLinkId: text(fd, "dubLinkId"),
+    dubShortUrl: link(fd, "dubShortUrl", "Dub short URL"),
   };
 }
 
@@ -285,7 +295,10 @@ export async function addBooking(_: ActionState, fd: FormData): Promise<ActionSt
     const campaignId = required(fd, "campaignId", "Campaign");
     const creatorId = required(fd, "creatorId", "Creator");
     const rateId = text(fd, "rateId");
-    let agreedLkr = numeric(fd, "agreedLkr", "Agreed LKR");
+    let agreedLocal =
+      numeric(fd, "agreedLocal", "Agreed amount") ?? numeric(fd, "agreedLkr", "Agreed amount");
+    let currency = text(fd, "currency") ?? "LKR";
+    let agreedUsd = numeric(fd, "agreedUsd", "Agreed USD");
 
     const existing = await db.query.campaignCreators.findFirst({
       where: and(
@@ -302,7 +315,9 @@ export async function addBooking(_: ActionState, fd: FormData): Promise<ActionSt
       if (!rate || rate.creatorId !== creatorId) {
         throw new InputError("That package belongs to a different creator.");
       }
-      agreedLkr ??= rate.amountLkr;
+      agreedLocal ??= rate.amountLocal;
+      currency = rate.currency || currency;
+      agreedUsd ??= rate.amountUsd;
     }
 
     await db.insert(schema.campaignCreators).values({
@@ -310,7 +325,9 @@ export async function addBooking(_: ActionState, fd: FormData): Promise<ActionSt
       campaignId,
       creatorId,
       rateId,
-      agreedLkr,
+      agreedLocal,
+      currency,
+      agreedUsd,
       status: "quoted",
     });
   }, ["/campaigns", "/creators"]);
@@ -427,7 +444,11 @@ export async function updateBooking(_: ActionState, fd: FormData): Promise<Actio
       .update(schema.campaignCreators)
       .set({
         status: oneOf(fd, "status", BOOKING_STATUSES, "booking status"),
-        agreedLkr: numeric(fd, "agreedLkr", "Agreed LKR"),
+        agreedLocal:
+          numeric(fd, "agreedLocal", "Agreed amount") ?? numeric(fd, "agreedLkr", "Agreed amount"),
+        currency: text(fd, "currency") ?? "LKR",
+        agreedUsd: numeric(fd, "agreedUsd", "Agreed USD"),
+        clicks: integer(fd, "clicks", "Clicks"),
         signups: integer(fd, "signups", "Signups"),
         kycCompletions: integer(fd, "kycCompletions", "KYC completions"),
         firstDeposits: integer(fd, "firstDeposits", "First deposits"),

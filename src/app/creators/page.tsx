@@ -127,8 +127,8 @@ function loadCreators() {
   return db.query.creators.findMany({ with: { platforms: true, rates: true } });
 }
 
-function quotedRange(rates: { amountLkr: string | null }[]): string {
-  const amounts = rates.map((r) => Number(r.amountLkr)).filter((n) => Number.isFinite(n) && n > 0);
+function quotedRange(rates: { amountLocal: string | null }[]): string {
+  const amounts = rates.map((r) => Number(r.amountLocal)).filter((n) => Number.isFinite(n) && n > 0);
   if (amounts.length === 0) return "–";
   const min = Math.min(...amounts);
   const max = Math.max(...amounts);

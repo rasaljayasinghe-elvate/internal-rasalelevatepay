@@ -1,5 +1,5 @@
-# ALLOWED_EMAIL_DOMAIN is public config, but Netlify secret scanning flags it when
-# the value is inlined into server bundles. Omit it from the scan (see ntl.fyi/configure-secrets-scanning).
+# Auth allowlist emails and public region codes are not secrets, but Netlify
+# secret scanning can false-positive on .env.example / README examples.
 [build.environment]
-  SECRETS_SCAN_OMIT_KEYS = "ALLOWED_EMAIL_DOMAIN"
-  SECRETS_SCAN_OMIT_PATHS = ".env.example,README.md"
+  SECRETS_SCAN_OMIT_KEYS = "AUTH_ALLOWED_EMAILS,ALLOWED_EMAIL_DOMAIN"
+  SECRETS_SCAN_OMIT_PATHS = ".env.example,README.md,drizzle/0001_multi_region_control_centre.sql"

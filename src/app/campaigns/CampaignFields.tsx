@@ -14,12 +14,28 @@ type Campaign = typeof schema.campaigns.$inferSelect;
 type Booking = typeof schema.campaignCreators.$inferSelect;
 type Deliverable = typeof schema.deliverables.$inferSelect;
 
-export function CampaignFields({ campaign }: { campaign?: Campaign }) {
+export function CampaignFields({
+  campaign,
+  regions = [],
+}: {
+  campaign?: Campaign;
+  regions?: { id: string; name: string; code: string }[];
+}) {
+  const regionOptions = Object.fromEntries(regions.map((r) => [r.id, `${r.name} (${r.code})`]));
   return (
     <div className="grid gap-4 sm:grid-cols-4">
-      <TextInput label="Name" name="name" required defaultValue={campaign?.name} placeholder="e.g. Sri Lanka creators · Oct 2026" className="sm:col-span-2" />
+      <TextInput label="Name" name="name" required defaultValue={campaign?.name} placeholder="e.g. Sri Lanka creators · Nov 2026" className="sm:col-span-2" />
       <Select label="Status" name="status" options={CAMPAIGN_STATUS_LABEL} defaultValue={campaign?.status ?? "planning"} />
-      <div />
+      {regions.length > 0 ? (
+        <Select
+          label="Region"
+          name="regionId"
+          options={{ "": "—", ...regionOptions }}
+          defaultValue={campaign?.regionId ?? ""}
+        />
+      ) : (
+        <div />
+      )}
       <TextInput label="Start date" name="startDate" type="date" defaultValue={campaign?.startDate ?? ""} />
       <TextInput label="End date" name="endDate" type="date" defaultValue={campaign?.endDate ?? ""} />
       <TextInput
@@ -29,6 +45,8 @@ export function CampaignFields({ campaign }: { campaign?: Campaign }) {
         hint="The blogId in the Metricool brand URL."
         className="sm:col-span-2"
       />
+      <TextInput label="Dub link id" name="dubLinkId" defaultValue={campaign?.dubLinkId ?? ""} />
+      <TextInput label="Dub short URL" name="dubShortUrl" defaultValue={campaign?.dubShortUrl ?? ""} className="sm:col-span-3" />
       <TextArea label="Notes" name="notes" defaultValue={campaign?.notes ?? ""} className="sm:col-span-4" />
     </div>
   );
@@ -38,7 +56,10 @@ export function BookingFields({ booking }: { booking: Booking }) {
   return (
     <div className="grid gap-3 sm:grid-cols-5">
       <Select label="Status" name="status" options={BOOKING_STATUS_LABEL} defaultValue={booking.status} />
-      <TextInput label="Agreed LKR" name="agreedLkr" inputMode="decimal" defaultValue={booking.agreedLkr ?? ""} />
+      <TextInput label="Agreed local" name="agreedLocal" inputMode="decimal" defaultValue={booking.agreedLocal ?? ""} />
+      <TextInput label="Currency" name="currency" defaultValue={booking.currency ?? "LKR"} />
+      <TextInput label="Agreed USD" name="agreedUsd" inputMode="decimal" defaultValue={booking.agreedUsd ?? ""} />
+      <TextInput label="Clicks" name="clicks" inputMode="numeric" defaultValue={booking.clicks ?? ""} />
       <TextInput label="Signups" name="signups" inputMode="numeric" defaultValue={booking.signups ?? ""} />
       <TextInput label="KYC completions" name="kycCompletions" inputMode="numeric" defaultValue={booking.kycCompletions ?? ""} />
       <TextInput label="First deposits" name="firstDeposits" inputMode="numeric" defaultValue={booking.firstDeposits ?? ""} />

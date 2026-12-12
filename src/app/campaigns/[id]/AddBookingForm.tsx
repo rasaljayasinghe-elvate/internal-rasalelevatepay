@@ -9,7 +9,7 @@ type Option = {
   id: string;
   name: string;
   decision: string;
-  rates: { id: string; label: string; amountLkr: string | null }[];
+  rates: { id: string; label: string; amountLocal: string | null }[];
 };
 
 export default function AddBookingForm({ campaignId, creators }: { campaignId: string; creators: Option[] }) {
@@ -46,13 +46,13 @@ export default function AddBookingForm({ campaignId, creators }: { campaignId: s
             <option value="">No package</option>
             {rates.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.label} · {formatLkr(r.amountLkr)}
+                {r.label} · {formatLkr(r.amountLocal)}
               </option>
             ))}
           </select>
         </Field>
-        <Field label="Agreed LKR" hint="Leave blank to use the package price">
-          <input name="agreedLkr" inputMode="decimal" className={INPUT_CLASS} />
+        <Field label="Agreed local" hint="Leave blank to use the package price">
+          <input name="agreedLocal" inputMode="decimal" className={INPUT_CLASS} />
         </Field>
       </div>
       <div className="mt-3 flex items-center gap-3">

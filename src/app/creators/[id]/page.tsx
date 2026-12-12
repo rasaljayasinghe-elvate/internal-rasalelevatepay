@@ -29,6 +29,7 @@ import {
   formatUsd,
 } from "@/lib/campaigns";
 import { databaseErrorMessage, db, schema } from "@/lib/db";
+import { listRegions } from "@/lib/regions";
 import { CreatorFields, PlatformFields, RateFields } from "../CreatorFields";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +62,7 @@ export default async function CreatorPage({ params }: { params: Promise<{ id: st
     );
   }
   if (!creator) notFound();
+  const regions = await listRegions();
 
   return (
     <div>
@@ -71,7 +73,8 @@ export default async function CreatorPage({ params }: { params: Promise<{ id: st
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{creator.name}</h1>
           <p className="mt-1 text-sm text-neutral-600">
-            Audience in Sri Lanka: <span className="font-medium">{formatPct(creator.slAudiencePct)}</span>
+            Target-region audience:{" "}
+            <span className="font-medium">{formatPct(creator.targetRegionAudiencePct)}</span>
           </p>
         </div>
         <Badge className={DECISION_STYLE[creator.decision]}>{DECISION_LABEL[creator.decision]}</Badge>
@@ -86,7 +89,7 @@ export default async function CreatorPage({ params }: { params: Promise<{ id: st
         <summary className="cursor-pointer text-sm font-medium text-brand">Edit profile</summary>
         <ActionForm action={updateCreator} submitLabel="Save profile" className="mt-4">
           <input type="hidden" name="id" value={creator.id} />
-          <CreatorFields creator={creator} />
+          <CreatorFields creator={creator} regions={regions} />
         </ActionForm>
       </details>
 
@@ -158,7 +161,10 @@ export default async function CreatorPage({ params }: { params: Promise<{ id: st
                   {r.includes && <div className="mt-0.5 text-sm text-neutral-600">{r.includes}</div>}
                 </div>
                 <div className="whitespace-nowrap text-right text-sm">
-                  <div className="font-medium">{formatLkr(r.amountLkr)}</div>
+                  <div className="font-medium">
+                    {formatLkr(r.amountLocal)}
+                    {r.amountUsd ? ` · ${formatUsd(r.amountUsd)}` : ""}
+                  </div>
                   {r.amountUsd && <div className="text-neutral-500">{formatUsd(r.amountUsd)}</div>}
                 </div>
               </div>
@@ -212,7 +218,7 @@ export default async function CreatorPage({ params }: { params: Promise<{ id: st
                   </div>
                 </div>
                 <div className="whitespace-nowrap text-right">
-                  <div className="font-medium">{formatLkr(b.agreedLkr)}</div>
+                  <div className="font-medium">{formatLkr(b.agreedLocal)}</div>
                   <div className="text-neutral-500">{formatCount(b.signups)} signups</div>
                 </div>
               </Link>
