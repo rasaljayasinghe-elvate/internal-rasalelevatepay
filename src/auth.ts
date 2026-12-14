@@ -8,6 +8,7 @@ export {
   verifySessionToken,
   sessionCookieOptions,
   readSessionFromCookieHeader,
+  authConfigured,
   isAllowedEmail,
   verifyPassword,
   roleForEmail,

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/auth";
+import { authConfigured } from "@/lib/auth/session";
 import { LogoMark } from "@/components/Logo";
 import SignInForm from "./SignInForm";
 
@@ -17,9 +18,7 @@ export default async function SignInPage({
   if (user) redirect("/");
 
   const params = await searchParams;
-  const available = Boolean(
-    process.env.AUTH_ALLOWED_EMAILS?.trim() && process.env.AUTH_SECRET?.trim() && process.env.AUTH_PASSWORD?.trim(),
-  );
+  const available = authConfigured();
 
   return (
     <div className="flex min-h-[70vh] items-center justify-center">

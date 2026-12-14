@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   createSessionToken,
+  authConfigured,
   isAllowedEmail,
   roleForEmail,
   SESSION_COOKIE,
@@ -22,11 +23,8 @@ export async function credentialsLogin(
   if (!email || !password) {
     return { error: "Email and password are required." };
   }
-  if (!process.env.AUTH_SECRET?.trim()) {
-    return { error: "AUTH_SECRET is not configured on the server." };
-  }
-  if (!process.env.AUTH_PASSWORD?.trim()) {
-    return { error: "AUTH_PASSWORD is not configured on the server." };
+  if (!authConfigured()) {
+    return { error: "Sign-in is not configured on the server." };
   }
   if (!isAllowedEmail(email)) {
     return { error: "This email is not on the allowlist." };

@@ -19,8 +19,17 @@ type SessionPayload = {
   exp: number;
 };
 
+// Dynamic lookup so the build cannot copy secret values into published files.
+function serverEnv(name: string): string {
+  return (process.env as Record<string, string | undefined>)[name]?.trim() ?? "";
+}
+
+export function authConfigured(): boolean {
+  return Boolean(serverEnv("AUTH_ALLOWED_EMAILS") && serverEnv("AUTH_SECRET") && serverEnv("AUTH_PASSWORD"));
+}
+
 function authSecret(): string {
-  const secret = process.env.AUTH_SECRET?.trim();
+  const secret = serverEnv("AUTH_SECRET");
   if (!secret) {
     throw new Error("AUTH_SECRET is not set");
   }
@@ -57,7 +66,7 @@ export function isAllowedEmail(email: string): boolean {
 }
 
 export function verifyPassword(password: string): boolean {
-  const expected = process.env.AUTH_PASSWORD ?? "";
+  const expected = serverEnv("AUTH_PASSWORD");
   if (!expected || !password) return false;
   const a = Buffer.from(password);
   const b = Buffer.from(expected);
