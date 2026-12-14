@@ -32,7 +32,7 @@ export default function SignInForm({ nextPath }: { nextPath: string }) {
       </label>
       {!isPending && state?.error && (
         <p role="alert" className="text-sm text-red-600">
-          Couldn’t sign in. Check your work email and team password, or ask your administrator for access.
+          Those details were rejected. Try once more. Contact whoever invited you.
         </p>
       )}
       <button
