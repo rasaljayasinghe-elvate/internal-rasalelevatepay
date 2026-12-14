@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/auth";
-import { authConfigured } from "@/lib/auth/session";
 import { LogoMark } from "@/components/Logo";
 import SignInForm from "./SignInForm";
 
@@ -18,7 +17,6 @@ export default async function SignInPage({
   if (user) redirect("/");
 
   const params = await searchParams;
-  const available = authConfigured();
 
   return (
     <div className="flex min-h-[70vh] items-center justify-center">
@@ -26,13 +24,7 @@ export default async function SignInPage({
         <LogoMark className="mx-auto size-14" />
         <p className="mt-5 text-sm font-medium text-brand">Elevate Pay</p>
         <h1 className="text-2xl font-bold tracking-tight">Control Centre</h1>
-        {available ? (
-          <SignInForm nextPath={params.next ?? "/"} />
-        ) : (
-          <p role="alert" className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            Sign-in is unavailable. Contact your team administrator.
-          </p>
-        )}
+        <SignInForm nextPath={params.next ?? "/"} />
       </div>
     </div>
   );
