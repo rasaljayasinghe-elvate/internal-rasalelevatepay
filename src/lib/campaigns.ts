@@ -1,6 +1,33 @@
-// Labels and derived numbers for creators and campaigns. Every metric is
-// computed from figures typed in by hand; nothing is attributed from the
-// activity sheet yet.
+import type { campaignCreators } from "./db/schema";
+
+export const SAMPLE_USER_IDS = ["u_1001", "u_1002", "u_1003"];
+export function isSampleUser(id: string) {
+  return SAMPLE_USER_IDS.includes(id);
+}
+
+type Booking = typeof campaignCreators.$inferSelect;
+
+/** Never join activity imports or Dub leads to manually verified signups. */
+export function reportingBooking<T extends Booking>(b: T): T {
+  if (b.isSample) {
+    return {
+      ...b,
+      agreedLocal: null,
+      agreedUsd: null,
+      clicks: null,
+      dubClicks: null,
+      signups: null,
+      kycCompletions: null,
+      firstDeposits: null,
+      depositedVolumeUsd: null,
+    };
+  }
+  return {
+    ...b,
+    clicks: (b.reviewClicks ? null : b.clicks) ?? b.dubClicks,
+    signups: b.reviewSignups ? null : b.signups,
+  };
+}
 
 export const DECISION_ORDER = ["buy_now", "test", "rescope", "hold", "skipped"];
 
@@ -109,6 +136,7 @@ export const PAYMENT_STATUS_STYLE: Record<string, string> = {
 };
 
 type LodgeBooking = {
+  isSample?: boolean;
   status: string;
   lodged: boolean;
   briefSent: boolean;
@@ -129,7 +157,7 @@ export type LodgeProgress = {
 
 /** Counts for creators who have been lodged onto the campaign. */
 export function lodgeProgress(bookings: LodgeBooking[]): LodgeProgress {
-  const rows = bookings.filter((b) => b.lodged && b.status !== "dropped");
+  const rows = bookings.filter((b) => !b.isSample && b.lodged && b.status !== "dropped");
   return {
     lodged: rows.length,
     briefSent: rows.filter((b) => b.briefSent).length,
@@ -146,16 +174,7 @@ export function lodgeSummary(progress: LodgeProgress): string | null {
 }
 
 type DeliverableLike = { status: string; views: number | null };
-type BookingLike = {
-  status: string;
-  agreedLocal?: string | null;
-  agreedUsd?: string | null;
-  /** @deprecated use agreedLocal — kept for call sites mid-migration */
-  agreedLkr?: string | null;
-  clicks?: number | null;
-  signups: number | null;
-  kycCompletions: number | null;
-  firstDeposits: number | null;
+type BookingLike = Booking & {
   deliverables: DeliverableLike[];
 };
 
@@ -174,18 +193,21 @@ export type BookingMetrics = {
   costPerFundedUsd: number | null;
 };
 
-export function bookingMetrics(b: BookingLike): BookingMetrics {
-  const spendLocal = toNumber(b.agreedLocal ?? b.agreedLkr);
-  const spendUsd = toNumber(b.agreedUsd);
-  const live = b.deliverables.filter((d) => d.status === "live");
+export function bookingMetrics(input: BookingLike): BookingMetrics {
+  const b = reportingBooking(input);
+  const excluded = b.isSample || b.status === "dropped";
+  const deliverables = excluded ? [] : b.deliverables;
+  const spendLocal = excluded ? null : toNumber(b.agreedLocal);
+  const spendUsd = excluded ? null : toNumber(b.agreedUsd);
+  const live = deliverables.filter((d) => d.status === "live");
   const views = sumOrNull(live.map((d) => d.views));
   return {
     spendLocal,
     spendUsd,
     spendLkr: spendLocal,
-    promised: b.deliverables.length,
+    promised: deliverables.length,
     live: live.length,
-    missed: b.deliverables.filter((d) => d.status === "missed").length,
+    missed: deliverables.filter((d) => d.status === "missed").length,
     views,
     costPer1kViews: spendLocal != null && views ? (spendLocal / views) * 1000 : null,
     costPerSignup: spendLocal != null && b.signups ? spendLocal / b.signups : null,
@@ -195,6 +217,16 @@ export function bookingMetrics(b: BookingLike): BookingMetrics {
 }
 
 export type CampaignTotals = BookingMetrics & {
+  coverage: Record<
+    | "spendUsd"
+    | "clicks"
+    | "signups"
+    | "kycCompletions"
+    | "firstDeposits"
+    | "costPerSignupUsd"
+    | "costPerFundedUsd",
+    number
+  >;
   creators: number;
   clicks: number | null;
   signups: number | null;
@@ -208,25 +240,43 @@ export type CampaignTotals = BookingMetrics & {
  * result, so one early post isn't divided by the whole campaign budget.
  */
 export function campaignTotals(bookings: BookingLike[]): CampaignTotals {
-  const active = bookings.filter((b) => b.status !== "dropped");
+  const active = bookings.filter((b) => !b.isSample && b.status !== "dropped").map(reportingBooking);
   const per = active.map(bookingMetrics);
   const views = sumOrNull(per.map((m) => m.views));
   const signups = sumOrNull(active.map((b) => b.signups));
   const firstDeposits = sumOrNull(active.map((b) => b.firstDeposits));
-  const spendWithViews = sumOrNull(per.filter((m) => m.views).map((m) => m.spendLocal));
-  const spendWithSignups = sumOrNull(
-    active.filter((b) => b.signups).map((b) => toNumber(b.agreedLocal ?? b.agreedLkr)),
-  );
-  const spendUsdWithSignups = sumOrNull(
-    active.filter((b) => b.signups).map((b) => toNumber(b.agreedUsd)),
-  );
-  const spendUsdWithFunded = sumOrNull(
-    active.filter((b) => b.firstDeposits).map((b) => toNumber(b.agreedUsd)),
-  );
+  function matched(
+    spend: "spendLocal" | "spendUsd",
+    outcome: "views" | "signups" | "firstDeposits",
+    scale = 1,
+  ) {
+    let amount = 0,
+      results = 0,
+      count = 0;
+    per.forEach((row, i) => {
+      const value = outcome === "views" ? row.views : active[i][outcome];
+      if (row[spend] == null || value == null) return;
+      amount += row[spend];
+      results += value;
+      count++;
+    });
+    return { cost: results ? (scale * amount) / results : null, count };
+  }
+  const signup = matched("spendUsd", "signups");
+  const funded = matched("spendUsd", "firstDeposits");
   const spendLocal = sumOrNull(per.map((m) => m.spendLocal));
   const spendUsd = sumOrNull(per.map((m) => m.spendUsd));
   return {
     creators: active.length,
+    coverage: {
+      spendUsd: per.filter((b) => b.spendUsd != null).length,
+      clicks: active.filter((b) => b.clicks != null).length,
+      signups: active.filter((b) => b.signups != null).length,
+      kycCompletions: active.filter((b) => b.kycCompletions != null).length,
+      firstDeposits: active.filter((b) => b.firstDeposits != null).length,
+      costPerSignupUsd: signup.count,
+      costPerFundedUsd: funded.count,
+    },
     spendLocal,
     spendUsd,
     spendLkr: spendLocal,
@@ -234,15 +284,14 @@ export function campaignTotals(bookings: BookingLike[]): CampaignTotals {
     live: per.reduce((n, m) => n + m.live, 0),
     missed: per.reduce((n, m) => n + m.missed, 0),
     views,
-    costPer1kViews: spendWithViews != null && views ? (spendWithViews / views) * 1000 : null,
+    costPer1kViews: matched("spendLocal", "views", 1000).cost,
     clicks: sumOrNull(active.map((b) => b.clicks)),
     signups,
     kycCompletions: sumOrNull(active.map((b) => b.kycCompletions)),
     firstDeposits,
-    costPerSignup: spendWithSignups != null && signups ? spendWithSignups / signups : null,
-    costPerSignupUsd: spendUsdWithSignups != null && signups ? spendUsdWithSignups / signups : null,
-    costPerFundedUsd:
-      spendUsdWithFunded != null && firstDeposits ? spendUsdWithFunded / firstDeposits : null,
+    costPerSignup: matched("spendLocal", "signups").cost,
+    costPerSignupUsd: signup.cost,
+    costPerFundedUsd: funded.cost,
   };
 }
 

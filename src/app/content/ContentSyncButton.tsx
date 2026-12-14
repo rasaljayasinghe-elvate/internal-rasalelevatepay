@@ -22,7 +22,9 @@ export default function ContentSyncButton({ disabled }: { disabled?: boolean }) 
               setMessage(data.error ?? "Sync failed");
               return;
             }
-            setMessage(`Synced ${data.upserted ?? 0} posts`);
+            setMessage(data.errors?.length
+              ? `Synced ${data.upserted ?? 0} posts with errors. Check Data health.`
+              : `Synced ${data.upserted ?? 0} posts`);
             router.refresh();
           });
         }}

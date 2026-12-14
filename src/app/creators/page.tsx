@@ -1,7 +1,9 @@
+import { getSessionUser } from "@/auth";
+import { getSelectedRegionId } from "@/lib/regions";
 import Link from "next/link";
-import { DataError } from "@/components/DataError";
+import WorkflowError from "@/app/campaigns/WorkflowError";
 import { Badge } from "@/components/fields";
-import { databaseErrorMessage, db } from "@/lib/db";
+import { db } from "@/lib/db";
 import {
   DECISION_LABEL,
   DECISION_ORDER,
@@ -9,7 +11,7 @@ import {
   FIT_LABEL,
   FIT_STYLE,
   PLATFORM_LABEL,
-  formatLkr,
+  formatUsd,
 } from "@/lib/campaigns";
 
 export const dynamic = "force-dynamic";
@@ -22,12 +24,14 @@ export default async function CreatorsPage({
   const { decision } = await searchParams;
   const filter = decision && DECISION_ORDER.includes(decision) ? decision : null;
 
+  const operator = (await getSessionUser())?.role === "operator";
   let creators: Awaited<ReturnType<typeof loadCreators>> = [];
-  let loadError: string | null = null;
+  let loadError = false;
   try {
-    creators = await loadCreators();
+    creators = await loadCreators(await getSelectedRegionId());
   } catch (err) {
-    loadError = databaseErrorMessage(err);
+    console.error(err);
+    loadError = true;
   }
 
   const counts = Object.fromEntries(
@@ -44,13 +48,15 @@ export default async function CreatorsPage({
   return (
     <div>
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Creators</h1>
-        <Link
-          href="/creators/new"
-          className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-dark"
-        >
-          New creator
-        </Link>
+        <h1 className="text-2xl font-bold tracking-tight">Creator roster</h1>
+        {operator && (
+          <Link
+            href="/creators/new"
+            className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-dark"
+          >
+            New creator
+          </Link>
+        )}
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2 text-sm">
@@ -66,7 +72,7 @@ export default async function CreatorsPage({
 
       {loadError && (
         <div className="mt-6">
-          <DataError message={loadError} />
+          <WorkflowError operator={operator} />
         </div>
       )}
 
@@ -75,7 +81,7 @@ export default async function CreatorsPage({
           <thead className="border-b border-neutral-200 text-left text-xs uppercase tracking-wide text-neutral-500">
             <tr>
               <th className="p-3 font-medium">Creator</th>
-              <th className="p-3 font-medium">Call</th>
+              <th className="p-3 font-medium">Decision</th>
               <th className="p-3 font-medium">Platforms</th>
               <th className="p-3 text-right font-medium">Quoted</th>
             </tr>
@@ -84,16 +90,23 @@ export default async function CreatorsPage({
             {shown.length === 0 && !loadError && (
               <tr>
                 <td colSpan={4} className="p-4 text-neutral-600">
-                  No creators yet.
+                  No creators match this region and decision.{" "}
+                  <Link href="/discovery" className="text-brand">
+                    View discovery →
+                  </Link>
                 </td>
               </tr>
             )}
             {shown.map((c) => (
               <tr key={c.id} className="hover:bg-brand-50/50">
                 <td className="p-3">
-                  <Link href={`/creators/${c.id}`} className="font-medium hover:text-brand">
+                  <Link
+                    href={`/creators/${c.id}${filter ? `?decision=${filter}` : ""}`}
+                    className="font-medium hover:text-brand"
+                  >
                     {c.name}
                   </Link>
+                  <div className="text-xs text-neutral-500">{c.region?.name ?? "Unassigned"}</div>
                   {c.notes && <div className="mt-0.5 line-clamp-1 text-neutral-600">{c.notes}</div>}
                 </td>
                 <td className="p-3">
@@ -123,16 +136,30 @@ export default async function CreatorsPage({
   );
 }
 
-function loadCreators() {
-  return db.query.creators.findMany({ with: { platforms: true, rates: true } });
+function loadCreators(selected: string) {
+  return db.query.creators.findMany({
+    where: (c, { isNull, eq }) =>
+      selected === "all"
+        ? undefined
+        : selected === "unassigned"
+          ? isNull(c.regionId)
+          : eq(c.regionId, selected),
+    with: { platforms: true, rates: true, region: { columns: { name: true } } },
+  });
 }
 
-function quotedRange(rates: { amountLocal: string | null }[]): string {
-  const amounts = rates.map((r) => Number(r.amountLocal)).filter((n) => Number.isFinite(n) && n > 0);
-  if (amounts.length === 0) return "–";
-  const min = Math.min(...amounts);
-  const max = Math.max(...amounts);
-  return min === max ? formatLkr(min) : `${formatLkr(min)} – ${Math.round(max).toLocaleString("en-US")}`;
+function quotedRange(
+  rates: { amountLocal: string | null; currency: string; amountUsd: string | null }[],
+): string {
+  if (!rates.length) return "No packages";
+  const prices = rates.flatMap((r) =>
+    r.amountLocal != null
+      ? [`${r.currency} ${Number(r.amountLocal).toLocaleString("en-US")}`]
+      : r.amountUsd != null
+        ? [formatUsd(r.amountUsd)]
+        : [],
+  );
+  return [...new Set(prices)].join(" · ") || "Rate missing";
 }
 
 function FilterLink({
@@ -147,6 +174,7 @@ function FilterLink({
   return (
     <Link
       href={href}
+      aria-current={active ? "page" : undefined}
       className={
         "rounded-md px-3 py-1 transition-colors " +
         (active

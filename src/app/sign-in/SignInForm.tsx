@@ -10,7 +10,7 @@ export default function SignInForm({ nextPath }: { nextPath: string }) {
     <form action={formAction} className="mt-6 space-y-4 text-left">
       <input type="hidden" name="next" value={nextPath} />
       <label className="block">
-        <span className="text-sm font-medium">Email</span>
+        <span className="text-sm font-medium">Work email</span>
         <input
           name="email"
           type="email"
@@ -21,7 +21,7 @@ export default function SignInForm({ nextPath }: { nextPath: string }) {
         />
       </label>
       <label className="block">
-        <span className="text-sm font-medium">Password</span>
+        <span className="text-sm font-medium">Team password</span>
         <input
           name="password"
           type="password"
@@ -30,7 +30,11 @@ export default function SignInForm({ nextPath }: { nextPath: string }) {
           className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand-100"
         />
       </label>
-      {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {!isPending && state?.error && (
+        <p role="alert" className="text-sm text-red-600">
+          Couldn’t sign in. Check your work email and team password, or ask your administrator for access.
+        </p>
+      )}
       <button
         type="submit"
         disabled={isPending}

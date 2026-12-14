@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
+import { isSampleUser } from "@/lib/campaigns";
 import { eq } from "drizzle-orm";
 import { getSessionUser } from "@/auth";
 import { COHORT_LABEL } from "@/lib/activity-sheet";
@@ -58,8 +60,19 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
   const readOnly = !isOperator || call.status === "published";
 
   return (
-    <div>
-      <div className="flex items-start justify-between">
+    <div className="wrap-anywhere">
+      <nav aria-label="Related records" className="mb-3 flex flex-wrap gap-4 text-sm font-medium text-brand">
+        <Link href="/calls">All calls</Link>
+        <Link href={call.cohortAtCall ? `/activity?cohort=${call.cohortAtCall}` : "/activity"}>Customer activity</Link>
+        {call.status === "published" && <>
+          <Link href="/digest">Weekly digest</Link>
+          <Link href="/engineering">Engineering issues</Link>
+        </>}
+      </nav>
+      {isSampleUser(call.userId) && (
+        <p className="mb-3 text-sm text-amber-800">Sample customer · excluded from reporting and exports.</p>
+      )}
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
             {call.userId} — {call.callDate}
@@ -100,14 +113,20 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
       </section>
 
       <section className="mt-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-medium">
             Issues ({callIssues.length}) — {pendingCount} pending review
           </h2>
-          {isOperator && (
-            <PublishButton callId={call.id} disabled={pendingCount > 0 || call.status === "published"} />
+          {!readOnly && (
+            <PublishButton callId={call.id} disabled={pendingCount > 0} />
           )}
         </div>
+        {!readOnly && (
+          <p className="mt-1 text-sm text-neutral-600">
+            {pendingCount > 0 && "Approve or reject every issue before publishing. "}
+            Publishing locks reviews. Only approved issues appear in reports.
+          </p>
+        )}
         <div className="mt-3 space-y-3">
           {callIssues.map((issue) => (
             <IssueCard key={issue.id} issue={issue} readOnly={readOnly} />
@@ -124,7 +143,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
           {[...callFollowUps]
             .sort((a, b) => Number(a.done) - Number(b.done))
             .map((f) => (
-              <li key={f.id} className="flex items-start justify-between gap-3 py-2">
+              <li key={f.id} id={`follow-${f.id}`} className="flex scroll-mt-20 items-start justify-between gap-3 py-2 target:bg-amber-50">
                 <div className={f.done ? "text-neutral-400 line-through" : ""}>
                   {f.action} {f.owner && <span className="text-neutral-500">({f.owner})</span>}
                   {f.dueDate && <span className="text-neutral-500"> — due {f.dueDate}</span>}

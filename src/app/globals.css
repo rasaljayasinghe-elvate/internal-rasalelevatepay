@@ -1,9 +1,6 @@
 @import "tailwindcss";
 
-/* Elevate Pay brand guidelines: navy + white core palette, blue accent.
-   Söhne is licensed — it's used when installed (or added via @font-face),
-   otherwise Inter stands in. Söhne weights: Buch 400, Kräftig 500,
-   Halbfett 600, Dreiviertelfett 700, Fett 800. */
+/* Use installed fonts only; keep builds independent of font services. */
 @theme {
   --color-navy: #0f0f31;
   --color-navy-700: #2a2a52;
@@ -11,14 +8,37 @@
   --color-brand-dark: #2324d6;
   --color-brand-50: #eeeeff;
   --color-brand-100: #dcdcff;
-  --color-canvas: #f6f6fa;
+  --color-canvas: #f6f7fc;
 
-  --font-sans: "Söhne", "Sohne", var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Söhne Mono", "Sohne Mono", var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: "Söhne", "Sohne", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Söhne Mono", "Sohne Mono", ui-monospace, monospace;
 }
 
-body {
-  font-family: var(--font-sans);
+@layer base {
+  html {
+    scroll-padding-top: 5rem;
+  }
+
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+
+  button:enabled, select:enabled {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #607dff;
+    outline-offset: 3px;
+  }
+
+  h1, h2, h3 {
+    text-wrap: pretty;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 ::selection {

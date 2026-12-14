@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getSessionUser } from "@/auth";
 import { db, schema } from "@/lib/db";
 import { generateBriefDraft, scoreCandidate } from "@/lib/vetting";
@@ -22,14 +22,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "candidateId and action are required." }, { status: 400 });
   }
 
-  const candidate = await db.query.creatorCandidates.findFirst({
-    where: eq(schema.creatorCandidates.id, body.candidateId),
-  });
-  if (!candidate) {
-    return NextResponse.json({ error: "Candidate not found." }, { status: 404 });
-  }
-
   try {
+    const candidate = await db.query.creatorCandidates.findFirst({
+      where: eq(schema.creatorCandidates.id, body.candidateId),
+    });
+    if (!candidate) {
+      return NextResponse.json({ error: "Candidate not found." }, { status: 404 });
+    }
+
+    if (candidate.promotedCreatorId && body.action !== "brief") {
+      if (body.action === "approve")
+        return NextResponse.json({ ok: true, creatorId: candidate.promotedCreatorId });
+      return NextResponse.json({ error: "Already approved. Review the creator profile." }, { status: 409 });
+    }
     if (body.action === "score") {
       const result = await scoreCandidate(candidate.id);
       return NextResponse.json({ ok: true, result });
@@ -39,7 +44,12 @@ export async function POST(req: Request) {
       await db
         .update(schema.creatorCandidates)
         .set({ status: "rejected", reviewedAt: new Date() })
-        .where(eq(schema.creatorCandidates.id, candidate.id));
+        .where(
+          and(
+            eq(schema.creatorCandidates.id, candidate.id),
+            isNull(schema.creatorCandidates.promotedCreatorId),
+          ),
+        );
       return NextResponse.json({ ok: true });
     }
 
@@ -50,50 +60,52 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "approve") {
-      const creatorId = candidate.promotedCreatorId ?? randomUUID();
-      if (!candidate.promotedCreatorId) {
-        await db.insert(schema.creators).values({
+      const creatorId = await db.transaction(async (tx) => {
+        // Serialize repeat approvals so one candidate can only create one roster entry.
+        const [current] = await tx
+          .select()
+          .from(schema.creatorCandidates)
+          .where(eq(schema.creatorCandidates.id, candidate.id))
+          .for("update");
+        if (!current) throw new Error("Candidate no longer exists.");
+        if (current.promotedCreatorId) return current.promotedCreatorId;
+        const creatorId = randomUUID();
+        await tx.insert(schema.creators).values({
           id: creatorId,
-          name: candidate.displayName || candidate.handle,
-          regionId: candidate.regionId,
-          decision: candidate.recommendation ?? "test",
-          notes: candidate.reasoning
-            ? `Promoted from discovery. ${candidate.reasoning}`
+          name: current.displayName || current.handle,
+          regionId: current.regionId,
+          decision: current.recommendation ?? "test",
+          notes: current.reasoning
+            ? `Promoted from discovery. ${current.reasoning}`
             : "Promoted from discovery review queue.",
           targetRegionAudiencePct: null,
-          topCountries: candidate.audienceGeo,
-          creatorCode: candidate.handle,
+          topCountries: current.audienceGeo,
+          creatorCode: current.handle,
         });
-        await db.insert(schema.creatorPlatforms).values({
+        await tx.insert(schema.creatorPlatforms).values({
           id: randomUUID(),
           creatorId,
-          platform: candidate.platform,
-          handle: candidate.handle,
-          profileUrl: candidate.profileUrl,
-          followers: candidate.followers,
-          avgViews: candidate.medianViews12,
-          engagementPct: candidate.engagementRate,
+          platform: current.platform,
+          handle: current.handle,
+          profileUrl: current.profileUrl,
+          followers: current.followers,
+          avgViews: current.medianViews12,
+          engagementPct: current.engagementRate,
           fit: "unverified",
         });
-      }
-
-      await db
-        .update(schema.creatorCandidates)
-        .set({
-          status: "shortlisted",
-          promotedCreatorId: creatorId,
-          reviewedAt: new Date(),
-        })
-        .where(eq(schema.creatorCandidates.id, candidate.id));
+        await tx
+          .update(schema.creatorCandidates)
+          .set({ status: "shortlisted", promotedCreatorId: creatorId, reviewedAt: new Date() })
+          .where(eq(schema.creatorCandidates.id, candidate.id));
+        return creatorId;
+      });
 
       return NextResponse.json({ ok: true, creatorId });
     }
 
     return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      { status: 500 },
-    );
+    console.error("Candidate review failed", err);
+    return NextResponse.json({ error: "Review failed. Check Data health or try again." }, { status: 500 });
   }
 }

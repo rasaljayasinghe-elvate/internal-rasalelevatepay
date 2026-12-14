@@ -1,26 +1,35 @@
-import { eq, and, gte } from "drizzle-orm";
+import { eq, and, between, notInArray } from "drizzle-orm";
+import { digestPeriod } from "./customer-insights";
+import { SAMPLE_USER_IDS } from "./campaigns";
 import { COHORT_LABEL, isCallCohort } from "./activity-sheet";
 import { db, schema } from "./db";
 
 export type DigestData = {
   periodStart: string;
+  periodEnd: string;
   callsHeld: number;
   userMix: Record<string, number>; // activity -> count of calls
   cohortMix: Record<string, number>; // call list -> count of calls
-  stalledByStage: Record<string, number>; // onboarding stage -> count of S1/S2 issues
+  stalledByStage: Record<string, number>; // product area -> count of S1/S2 issues
   notableQuotes: { quote: string; severity: string; productArea: string }[];
 };
 
 /** R7: pulls the last 7 days of published calls and their approved issues. */
 export async function buildWeeklyDigest(): Promise<DigestData> {
-  const periodStart = new Date();
-  periodStart.setDate(periodStart.getDate() - 7);
-  const periodStartIso = periodStart.toISOString().slice(0, 10);
+  const { start, end } = digestPeriod();
 
   const calls = await db
-    .select()
+    .select({
+      id: schema.calls.id,
+      userActivityAtCall: schema.calls.userActivityAtCall,
+      cohortAtCall: schema.calls.cohortAtCall,
+    })
     .from(schema.calls)
-    .where(and(eq(schema.calls.status, "published"), gte(schema.calls.callDate, periodStartIso)));
+    .where(and(
+      eq(schema.calls.status, "published"),
+      between(schema.calls.callDate, start, end),
+      notInArray(schema.calls.userId, SAMPLE_USER_IDS),
+    ));
 
   const userMix: Record<string, number> = {};
   const cohortMix: Record<string, number> = {};
@@ -51,7 +60,8 @@ export async function buildWeeklyDigest(): Promise<DigestData> {
   }
 
   return {
-    periodStart: periodStartIso,
+    periodStart: start,
+    periodEnd: end,
     callsHeld: calls.length,
     userMix,
     cohortMix,
@@ -64,7 +74,7 @@ export function digestToMarkdown(d: DigestData): string {
   const lines = [
     `# Weekly manager digest`,
     ``,
-    `Since ${d.periodStart}`,
+    `${d.periodStart} to ${d.periodEnd} (UTC, published calls only)`,
     ``,
     `## Calls held and user mix`,
     `${d.callsHeld} ${d.callsHeld === 1 ? "call" : "calls"}.`,
@@ -73,7 +83,7 @@ export function digestToMarkdown(d: DigestData): string {
     `## Call lists`,
     ...Object.entries(d.cohortMix).map(([k, v]) => `- ${k}: ${v}`),
     ``,
-    `## Where onboarding stalls (S1/S2 issues by funnel stage)`,
+    `## S1/S2 issues by product area`,
     ...Object.entries(d.stalledByStage).map(([k, v]) => `- ${k}: ${v}`),
     ``,
     `## Notable quotes`,

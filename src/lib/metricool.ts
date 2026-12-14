@@ -4,6 +4,9 @@
 // for the views typed in on each post.
 // Docs: https://app.metricool.com/resources/apidocs/index.html
 
+import { saveHistory, trackSync } from "./history";
+import { colomboToday, dailyPoints } from "./trends";
+
 const API = "https://app.metricool.com/api";
 
 export type MetricoolPoint = {
@@ -40,12 +43,26 @@ export function metricoolConfig() {
   };
 }
 
-export async function pullBrandTotals(input: {
+type BrandInput = {
   blogId: string;
   from: string;
   to: string;
   networks: string[];
-}): Promise<MetricoolSnapshot> {
+};
+
+export async function pullBrandTotals(input: BrandInput): Promise<MetricoolSnapshot> {
+  return trackSync(
+    "Metricool",
+    input.blogId,
+    () => pull(input),
+    (result) => ({
+      records: result.series.length,
+      incomplete: result.series.length < (new Set(input.networks).size || 1),
+    }),
+  );
+}
+
+async function pull(input: BrandInput): Promise<MetricoolSnapshot> {
   const { token, userId } = metricoolConfig();
   if (!token || !userId) {
     throw new Error("Metricool is not connected.");
@@ -55,12 +72,13 @@ export async function pullBrandTotals(input: {
   const failures: string[] = [];
   const networks = input.networks.length > 0 ? input.networks : ["instagram"];
 
-  for (const network of networks) {
+  for (const network of new Set(networks)) {
     const metrics = NETWORK_METRICS[network] ?? ["views"];
     let recorded = false;
     for (const metric of metrics) {
+      let payload: unknown;
       try {
-        const payload = await metricoolGet(
+        payload = await metricoolGet(
           "/v2/analytics/timelines",
           {
             blogId: input.blogId,
@@ -73,14 +91,31 @@ export async function pullBrandTotals(input: {
           token,
           userId,
         );
-        const total = sumSeries(payload);
-        if (total == null) continue;
-        series.push({ network, metric, total });
-        recorded = true;
-        break;
       } catch (err) {
         failures.push(`${network} ${metric}: ${err instanceof Error ? err.message : "request failed"}`);
+        continue;
       }
+      const total = sumSeries(payload);
+      if (total == null) continue;
+      // Unique reach isn't additive across days. Don't graph it as daily traffic.
+      if (metric !== "reach") {
+        const today = colomboToday();
+        const days = dailyPoints(payload).filter(
+          (p) => p.day >= input.from && p.day <= input.to && p.day < today,
+        );
+        await saveHistory(
+          days.map((p) => ({
+            ...p,
+            source: "Metricool",
+            scope: `${input.blogId}:${network}`,
+            metric,
+            kind: "daily",
+          })),
+        );
+      }
+      series.push({ network, metric, total });
+      recorded = true;
+      break;
     }
     if (!recorded && failures.length === 0) {
       failures.push(`${network}: Metricool returned no totals.`);
@@ -93,7 +128,7 @@ export async function pullBrandTotals(input: {
     from: input.from,
     to: input.to,
     series,
-    error: series.length === 0 ? failures[0] ?? "Metricool returned no totals." : undefined,
+    error: series.length === 0 ? (failures[0] ?? "Metricool returned no totals.") : undefined,
   };
 }
 

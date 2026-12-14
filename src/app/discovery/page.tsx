@@ -1,10 +1,20 @@
-import { and, desc, eq } from "drizzle-orm";
-import { DataError } from "@/components/DataError";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import Link from "next/link";
+import { getSessionUser } from "@/auth";
+import WorkflowError from "@/app/campaigns/WorkflowError";
 import { Badge } from "@/components/fields";
-import { DECISION_LABEL, DECISION_STYLE, formatCount, formatPct, formatUsd, PLATFORM_LABEL } from "@/lib/campaigns";
-import { databaseErrorMessage, db, schema } from "@/lib/db";
-import { apifyConfig, apifySetupBannerVars, DISCOVERY_NICHES } from "@/lib/apify";
-import { getSelectedRegionId, listRegions, regionFilterId } from "@/lib/regions";
+import {
+  DECISION_LABEL,
+  DECISION_STYLE,
+  formatCount,
+  formatPct,
+  formatUsd,
+  PLATFORM_LABEL,
+} from "@/lib/campaigns";
+import { db, schema } from "@/lib/db";
+import { apifyConfig, DISCOVERY_NICHES } from "@/lib/apify";
+import { getSelectedRegionId, listRegions } from "@/lib/regions";
+import { scopeRegion } from "@/lib/region-overview";
 import DiscoveryControls from "./DiscoveryControls";
 import ReviewActions from "./ReviewActions";
 
@@ -18,16 +28,15 @@ export default async function DiscoveryPage({
   const params = await searchParams;
   const apify = apifyConfig();
   const selected = await getSelectedRegionId();
-  const regionId = regionFilterId(selected);
+  const operator = (await getSessionUser())?.role === "operator";
   const regions = await listRegions();
 
   let candidates: (typeof schema.creatorCandidates.$inferSelect)[] = [];
-  let loadError: string | null = null;
+  let loadError = false;
 
   try {
-    const filters = [];
-    if (regionId) filters.push(eq(schema.creatorCandidates.regionId, regionId));
-    if (params.platform) {
+    const filters = [scopeRegion(schema.creatorCandidates.regionId, selected)];
+    if (params.platform && Object.hasOwn(PLATFORM_LABEL, params.platform)) {
       filters.push(
         eq(
           schema.creatorCandidates.platform,
@@ -35,7 +44,7 @@ export default async function DiscoveryPage({
         ),
       );
     }
-    if (params.recommendation) {
+    if (params.recommendation && Object.hasOwn(DECISION_LABEL, params.recommendation)) {
       filters.push(
         eq(
           schema.creatorCandidates.recommendation,
@@ -43,7 +52,12 @@ export default async function DiscoveryPage({
         ),
       );
     }
-    if (params.status) {
+    if (params.status === "pending") {
+      filters.push(
+        isNull(schema.creatorCandidates.promotedCreatorId),
+        inArray(schema.creatorCandidates.status, ["discovered", "scored"]),
+      );
+    } else if (params.status && schema.candidateStatusEnum.enumValues.some((s) => s === params.status)) {
       filters.push(
         eq(
           schema.creatorCandidates.status,
@@ -56,13 +70,13 @@ export default async function DiscoveryPage({
       .select()
       .from(schema.creatorCandidates)
       .where(filters.length ? and(...filters) : undefined)
-      .orderBy(desc(schema.creatorCandidates.discoveredAt))
-      .limit(100);
+      .orderBy(desc(schema.creatorCandidates.discoveredAt));
   } catch (err) {
-    loadError = databaseErrorMessage(err);
+    console.error(err);
+    loadError = true;
   }
 
-  const regionCode = (id: string | null) => regions.find((r) => r.id === id)?.code ?? "—";
+  const regionCode = (id: string | null) => regions.find((r) => r.id === id)?.code ?? "Unassigned";
 
   return (
     <div>
@@ -73,29 +87,25 @@ export default async function DiscoveryPage({
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">Review queue</h1>
           <p className="mt-1 max-w-2xl text-sm text-neutral-600">
-            Apify finds candidates by region and niche; AI scores them. Humans approve, reject, or
-            draft a localized brief — never auto-send outreach or spend.
+            Scores are recommendations. Only manual approval adds a creator to the roster. Drafting a brief
+            never sends outreach or commits spend.
           </p>
         </div>
-        <DiscoveryControls disabled={!apify.configured} niches={DISCOVERY_NICHES} />
+        {operator &&
+          (!apify.configured ? (
+            <Link href="/data-health" className="text-sm text-brand">
+              Discovery setup in Data health →
+            </Link>
+          ) : regions.some((r) => r.id === selected) ? (
+            <DiscoveryControls regionId={selected} niches={DISCOVERY_NICHES} />
+          ) : (
+            <p className="text-sm text-neutral-600">Select a specific region to run discovery.</p>
+          ))}
       </div>
-
-      {!apify.configured && (
-        <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-5">
-          <h2 className="font-semibold text-amber-950">Apify not configured</h2>
-          <p className="mt-1 text-sm text-amber-900">Set these env vars to run discovery:</p>
-          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-950">
-            {apifySetupBannerVars().map((v) => (
-              <li key={v}>
-                <code>{v}</code>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       <form className="mt-5 flex flex-wrap gap-2 text-sm">
         <select
+          aria-label="Platform"
           name="platform"
           defaultValue={params.platform ?? ""}
           className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5"
@@ -109,6 +119,7 @@ export default async function DiscoveryPage({
         </select>
         <select
           name="recommendation"
+          aria-label="Recommendation"
           defaultValue={params.recommendation ?? ""}
           className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5"
         >
@@ -123,10 +134,12 @@ export default async function DiscoveryPage({
         </select>
         <select
           name="status"
+          aria-label="Review status"
           defaultValue={params.status ?? ""}
           className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5"
         >
           <option value="">All statuses</option>
+          <option value="pending">Pending review</option>
           <option value="discovered">Discovered</option>
           <option value="scored">Scored</option>
           <option value="shortlisted">Shortlisted</option>
@@ -143,21 +156,18 @@ export default async function DiscoveryPage({
 
       {loadError && (
         <div className="mt-6">
-          <DataError message={loadError} />
+          <WorkflowError operator={operator} />
         </div>
       )}
 
       <div className="mt-6 space-y-4">
         {candidates.length === 0 && !loadError && (
           <p className="rounded-2xl border border-neutral-200 bg-white p-6 text-sm text-neutral-600">
-            No candidates in this filter. Run discovery for the selected region, or widen filters.
+            No candidates match. Try another region or widen the filters.
           </p>
         )}
         {candidates.map((c) => (
-          <article
-            key={c.id}
-            className="rounded-2xl border border-neutral-200 bg-white p-5"
-          >
+          <article key={c.id} className="rounded-2xl border border-neutral-200 bg-white p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -186,7 +196,19 @@ export default async function DiscoveryPage({
                   {c.language ? ` · ${c.language}` : ""}
                 </p>
               </div>
-              <ReviewActions candidateId={c.id} status={c.status} />
+              <div className="space-y-2">
+                {c.promotedCreatorId && (
+                  <Link
+                    href={`/creators/${c.promotedCreatorId}`}
+                    className="block text-sm font-medium text-brand"
+                  >
+                    View creator profile →
+                  </Link>
+                )}
+                {operator && (
+                  <ReviewActions candidateId={c.id} status={c.status} approved={!!c.promotedCreatorId} />
+                )}
+              </div>
             </div>
 
             <div className="mt-4 grid gap-3 text-sm sm:grid-cols-4">

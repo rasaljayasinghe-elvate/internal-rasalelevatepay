@@ -1,138 +1,195 @@
 import Link from "next/link";
+import { Funnel, Metrics } from "@/components/Acquisition";
 import { DataError } from "@/components/DataError";
-import { Badge } from "@/components/fields";
-import { formatCount, formatUsd } from "@/lib/campaigns";
+import { Bars, Panel, ReportHeader } from "@/components/Reporting";
+import { formatUsd } from "@/lib/campaigns";
 import { databaseErrorMessage } from "@/lib/db";
-import { loadRegionOverview, type RegionOverviewRow } from "@/lib/region-overview";
-import { REGION_STATUS_LABEL, REGION_STATUS_STYLE } from "@/lib/regions";
+import {
+  loadRegionOverview,
+  missingResults,
+  overdue,
+  pendingReviews,
+} from "@/lib/region-overview";
+import { getSelectedRegionId } from "@/lib/regions";
 
-export const dynamic = "force-dynamic";
-
-export default async function Home() {
-  let rows: RegionOverviewRow[] = [];
-  let loadError: string | null = null;
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const selected = await getSelectedRegionId();
+  const rank =
+    (await searchParams).rank === "funded" ? "firstDeposits" : "spendUsd";
+  let report;
+  let reviews;
   try {
-    rows = await loadRegionOverview();
-  } catch (err) {
-    loadError = databaseErrorMessage(err);
+    [report, reviews] = await Promise.all([
+      loadRegionOverview(selected),
+      pendingReviews(selected),
+    ]);
+  } catch (error) {
+    return <DataError message={databaseErrorMessage(error)} />;
   }
-
+  const { rows, breakdown, byMarket } = report;
+  const tasks = [
+    {
+      label: "Overdue deliverables",
+      count: overdue(rows).length,
+      href: "/work",
+    },
+    {
+      label: "Creators awaiting review",
+      count: reviews,
+      href: "/discovery?status=pending",
+    },
+    {
+      label: "Bookings missing results",
+      count: rows.filter(missingResults).length,
+      href: "/attribution?metric=missing#records",
+    },
+  ];
+  const ranked = breakdown
+    .filter((b) => b[rank] != null)
+    .sort((a, b) => (b[rank] ?? 0) - (a[rank] ?? 0));
   return (
-    <div>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-neutral-500">
-            Elevate Pay · Multi-region
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">Control Centre</h1>
-          <p className="mt-1 max-w-2xl text-sm text-neutral-600">
-            Side-by-side view of creator spend, funnel outcomes, and market status across live and
-            LatAm expansion regions.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <>
+      <ReportHeader
+        title="Overview"
+        note="Lifetime campaign results · Agreed spend in USD · Dropped bookings excluded"
+        action={
           <Link
-            href="/discovery"
-            className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm font-medium hover:border-brand"
+            href="/attribution"
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark"
           >
-            Discovery queue
+            View acquisition →
           </Link>
-          <Link
-            href="/calls"
-            className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-dark"
+        }
+      />
+      <div className="space-y-5">
+        <Metrics
+          rows={rows}
+          keys={["spendUsd", "signups", "firstDeposits", "costPerFundedUsd"]}
+        />
+        <div className="grid gap-5 lg:grid-cols-[1.45fr_1fr]">
+          <div className="contents lg:block">
+            <div className="order-last lg:order-first">
+              <Funnel rows={rows} />
+            </div>
+          </div>
+          <Panel
+            title="Needs attention"
+            note="Open a queue to see the records behind each count."
           >
-            Call Insights
-          </Link>
+            <ul className="divide-y divide-neutral-100">
+              {tasks.map((t) => (
+                <li key={t.href}>
+                  <Link
+                    href={t.href}
+                    className="flex items-center gap-3 py-4 text-sm font-medium hover:text-brand"
+                  >
+                    <span
+                      className={`min-w-9 rounded-lg px-2 py-1.5 text-center tabular-nums ${!t.count ? "bg-neutral-100 text-neutral-500" : t.href === "/work" ? "bg-amber-50 text-amber-800" : "bg-brand-50 text-brand"}`}
+                    >
+                      {t.count}
+                    </span>
+                    {t.label}
+                    <span className="ml-auto text-neutral-400">→</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Panel>
         </div>
+        <Panel
+          title={byMarket ? "Compare regions" : "Compare campaigns"}
+          note="Ranked by reported results only"
+          action={
+            <div className="flex rounded-lg bg-canvas p-1 text-xs font-medium">
+              {(["spendUsd", "firstDeposits"] as const).map((key) => (
+                <Link
+                  key={key}
+                  scroll={false}
+                  aria-current={key === rank ? "true" : undefined}
+                  className={`rounded-md px-3 py-2 ${key === rank ? "bg-white text-brand shadow-xs" : ""}`}
+                  href={key === "spendUsd" ? "/" : "/?rank=funded"}
+                >
+                  {key === "spendUsd" ? "Spend (USD)" : "Funded"}
+                </Link>
+              ))}
+            </div>
+          }
+        >
+          <Bars
+            usd={rank === "spendUsd"}
+            rows={ranked.map((b) => ({
+              label: b.name,
+              value: b[rank],
+              href: byMarket
+                ? `/attribution?market=${encodeURIComponent(b.id)}#records`
+                : `/campaigns/${encodeURIComponent(b.id)}`,
+            }))}
+          />
+          <details className="mt-4 border-t border-neutral-100 pt-4 text-sm">
+            <summary className="cursor-pointer font-medium text-brand">
+              View breakdown · {breakdown.length}{" "}
+              {byMarket ? "regions" : "campaigns"}
+            </summary>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-right whitespace-nowrap tabular-nums">
+                <thead>
+                  <tr>
+                    {[
+                      byMarket ? "Region" : "Campaign",
+                      "Booked creators",
+                      "Spend",
+                      "Views",
+                      "Clicks",
+                      "Signups",
+                      "KYC",
+                      "Funded",
+                      "Cost / signup",
+                      "Cost / funded",
+                    ].map((label) => (
+                      <th
+                        key={label}
+                        className="p-2 text-xs text-neutral-500 first:text-left"
+                      >
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {breakdown.map((b) => (
+                    <tr key={b.id} className="border-t border-neutral-100">
+                      <th scope="row" className="p-2 text-left font-medium">
+                        {b.name}{" "}
+                        <span className="text-xs text-neutral-500">
+                          {b.status}
+                        </span>
+                      </th>
+                      {[
+                        b.booked,
+                        formatUsd(b.spendUsd),
+                        b.views,
+                        b.clicks,
+                        b.signups,
+                        b.kycCompletions,
+                        b.firstDeposits,
+                        formatUsd(b.costPerSignupUsd),
+                        formatUsd(b.costPerFundedUsd),
+                      ].map((v, i) => (
+                        <td key={i} className="p-2">
+                          {v ?? "—"}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </Panel>
+        <Link className="text-sm font-medium text-brand" href="/data-health">
+          Check source coverage and sync history →
+        </Link>
       </div>
-
-      {loadError && (
-        <div className="mt-6">
-          <DataError message={loadError} />
-        </div>
-      )}
-
-      <section className="mt-6 overflow-x-auto rounded-2xl border border-neutral-200 bg-white">
-        <table className="min-w-full text-left text-sm">
-          <thead className="border-b border-neutral-200 bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500">
-            <tr>
-              <th className="px-4 py-3 font-medium">Region</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 text-right font-medium">Active creators</th>
-              <th className="px-4 py-3 text-right font-medium">Spend (USD)</th>
-              <th className="px-4 py-3 text-right font-medium">Views</th>
-              <th className="px-4 py-3 text-right font-medium">Clicks</th>
-              <th className="px-4 py-3 text-right font-medium">Signups</th>
-              <th className="px-4 py-3 text-right font-medium">KYC</th>
-              <th className="px-4 py-3 text-right font-medium">Funded</th>
-              <th className="px-4 py-3 text-right font-medium">CPA</th>
-              <th className="px-4 py-3 text-right font-medium">Cost / funded</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100">
-            {rows.length === 0 && !loadError && (
-              <tr>
-                <td colSpan={11} className="px-4 py-8 text-neutral-600">
-                  No regions yet. Run <code className="rounded bg-neutral-100 px-1">npm run db:seed</code>{" "}
-                  after applying the schema.
-                </td>
-              </tr>
-            )}
-            {rows.map((row) => (
-              <tr key={row.region.id} className="hover:bg-brand-50/40">
-                <td className="px-4 py-3">
-                  <div className="font-medium">{row.region.name}</div>
-                  <div className="text-xs text-neutral-500">{row.region.code}</div>
-                </td>
-                <td className="px-4 py-3">
-                  <Badge className={REGION_STATUS_STYLE[row.region.status]}>
-                    {REGION_STATUS_LABEL[row.region.status]}
-                  </Badge>
-                </td>
-                <td className="px-4 py-3 text-right tabular-nums">{row.activeCreators}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatUsd(row.totalSpendUsd)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCount(row.views)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCount(row.clicks)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCount(row.signups)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCount(row.kycCompletions)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCount(row.fundedAccounts)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatUsd(row.cpaUsd)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatUsd(row.costPerFundedUsd)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
-        <QuickLink
-          href="/content"
-          title="Content Intelligence"
-          body="Meta Graph posts & Reels per region, with Metricool fallback."
-        />
-        <QuickLink
-          href="/attribution"
-          title="Attribution & Funnel"
-          body="Dub clicks joined to spend, signups, KYC, and funded accounts."
-        />
-        <QuickLink
-          href="/discovery"
-          title="Creator Discovery"
-          body="Apify discovery + AI vetting with a human review queue."
-        />
-      </div>
-    </div>
-  );
-}
-
-function QuickLink({ href, title, body }: { href: string; title: string; body: string }) {
-  return (
-    <Link
-      href={href}
-      className="rounded-2xl border border-neutral-200 bg-white p-5 transition-colors hover:border-brand"
-    >
-      <div className="font-semibold">{title}</div>
-      <p className="mt-1 text-sm text-neutral-600">{body}</p>
-    </Link>
+    </>
   );
 }

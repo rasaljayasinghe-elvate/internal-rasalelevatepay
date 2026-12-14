@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 
 export const REGION_COOKIE = "ep_region";
 export const ALL_REGIONS = "all";
+export const UNASSIGNED_REGION = "unassigned";
 export const DEFAULT_REGION_ID = "reg_sl";
 export const DEFAULT_REGION_CODE = "SL";
 
@@ -129,7 +131,7 @@ export const REGION_CATALOGUE: Omit<RegionRow, "createdAt">[] = [
   },
 ];
 
-export async function listRegions(): Promise<RegionRow[]> {
+export const listRegions = cache(async function listRegions(): Promise<RegionRow[]> {
   try {
     const rows = await db.select().from(schema.regions).orderBy(asc(schema.regions.name));
     if (rows.length > 0) return rows;
@@ -137,13 +139,20 @@ export async function listRegions(): Promise<RegionRow[]> {
     console.error("listRegions failed:", err);
   }
   return REGION_CATALOGUE.map((r) => ({ ...r, createdAt: new Date(0) }));
+});
+
+export async function isRegionSelection(id: string): Promise<boolean> {
+  return id === ALL_REGIONS || id === UNASSIGNED_REGION ||
+    (await listRegions()).some((region) => region.id === id);
 }
 
 export async function getSelectedRegionId(): Promise<string> {
   const jar = await cookies();
-  return jar.get(REGION_COOKIE)?.value || ALL_REGIONS;
+  const selected = jar.get(REGION_COOKIE)?.value;
+  return selected && await isRegionSelection(selected) ? selected : ALL_REGIONS;
 }
 
+/** Null means no filter. The unassigned sentinel selects records without a region. */
 export function regionFilterId(selected: string): string | null {
   if (!selected || selected === ALL_REGIONS) return null;
   return selected;

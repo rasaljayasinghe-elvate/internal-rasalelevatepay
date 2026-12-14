@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/auth";
-import { ALL_REGIONS, REGION_COOKIE } from "@/lib/regions";
+import { isRegionSelection, REGION_COOKIE } from "@/lib/regions";
 
 export async function POST(req: Request) {
   const user = await getSessionUser();
@@ -9,11 +9,14 @@ export async function POST(req: Request) {
   }
 
   const body = (await req.json().catch(() => null)) as { regionId?: string } | null;
-  const regionId = body?.regionId?.trim() || ALL_REGIONS;
+  const regionId = typeof body?.regionId === "string" ? body.regionId.trim() : "";
+  if (!regionId || !(await isRegionSelection(regionId))) {
+    return NextResponse.json({ error: "Invalid region" }, { status: 400 });
+  }
 
   const res = NextResponse.json({ ok: true, regionId });
   res.cookies.set(REGION_COOKIE, regionId, {
-    httpOnly: false,
+    httpOnly: true,
     sameSite: "lax",
     path: "/",
     maxAge: 60 * 60 * 24 * 365,

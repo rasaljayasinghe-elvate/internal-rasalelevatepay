@@ -1,4 +1,5 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, notInArray } from "drizzle-orm";
+import { SAMPLE_USER_IDS } from "./campaigns";
 import { db, schema } from "./db";
 import { scoreTheme, type ScoredTheme, type Severity, type UserActivity } from "./scoring";
 
@@ -18,12 +19,22 @@ export type EngineeringGroup = ScoredTheme & {
 export async function buildEngineeringList(): Promise<EngineeringGroup[]> {
   const approvedIssues = await db
     .select({
-      issue: schema.issues,
-      call: schema.calls,
+      issue: {
+        type: schema.issues.type, productArea: schema.issues.productArea,
+        severity: schema.issues.severity, quote: schema.issues.quote,
+      },
+      call: {
+        id: schema.calls.id, userId: schema.calls.userId,
+        userActivityAtCall: schema.calls.userActivityAtCall,
+      },
     })
     .from(schema.issues)
     .innerJoin(schema.calls, eq(schema.issues.callId, schema.calls.id))
-    .where(and(eq(schema.issues.reviewStatus, "approved"), eq(schema.calls.status, "published")));
+    .where(and(
+      eq(schema.issues.reviewStatus, "approved"),
+      eq(schema.calls.status, "published"),
+      notInArray(schema.calls.userId, SAMPLE_USER_IDS),
+    ));
 
   const groups = new Map<
     string,
@@ -71,7 +82,7 @@ export async function buildEngineeringList(): Promise<EngineeringGroup[]> {
       affectedUserIds: g.affectedUserIds,
       affectedUserActivity: g.affectedUserActivity,
     });
-    return { ...scored, key, type: g.type, productArea: g.productArea, quotes: g.quotes, callIds: g.callIds };
+    return { ...scored, key, type: g.type, productArea: g.productArea, quotes: g.quotes, callIds: [...new Set(g.callIds)] };
   });
 
   return result.sort((a, b) => b.score - a.score);

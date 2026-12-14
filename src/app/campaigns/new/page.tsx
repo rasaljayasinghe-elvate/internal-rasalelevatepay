@@ -1,12 +1,20 @@
 import ActionForm from "@/components/ActionForm";
 import { createCampaign } from "@/lib/campaign-actions";
-import { listRegions } from "@/lib/regions";
+import { getSessionUser } from "@/auth";
+import { redirect } from "next/navigation";
+import { getSelectedRegionId, listRegions } from "@/lib/regions";
 import { CampaignFields } from "../CampaignFields";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewCampaignPage() {
-  const regions = await listRegions();
+export default async function NewCampaignPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ creator?: string }>;
+}) {
+  if ((await getSessionUser())?.role !== "operator") redirect("/campaigns");
+  const [regions, selected] = await Promise.all([listRegions(), getSelectedRegionId()]);
+  const { creator } = await searchParams;
   return (
     <div>
       <h1 className="text-2xl font-bold tracking-tight">New campaign</h1>
@@ -18,7 +26,8 @@ export default async function NewCampaignPage() {
         submitLabel="Create campaign"
         className="mt-6 rounded-xl border border-neutral-200 bg-white p-4"
       >
-        <CampaignFields regions={regions} />
+        {creator && <input name="creator" type="hidden" value={creator} />}
+        <CampaignFields regions={regions} defaultRegion={regions.find((r) => r.id === selected)?.id} />
       </ActionForm>
     </div>
   );

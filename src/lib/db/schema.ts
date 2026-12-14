@@ -333,6 +333,10 @@ export const campaignCreators = pgTable(
     currency: text("currency").notNull().default("LKR"),
     agreedUsd: numeric("agreed_usd"),
     status: bookingStatusEnum("status").notNull().default("quoted"),
+    isSample: boolean("is_sample").notNull().default(false),
+    reviewClicks: boolean("review_clicks").notNull().default(false),
+    reviewSignups: boolean("review_signups").notNull().default(false),
+    dubClicks: integer("dub_clicks"),
     clicks: integer("clicks"),
     signups: integer("signups"),
     kycCompletions: integer("kyc_completions"),
@@ -400,6 +404,25 @@ export const contentPosts = pgTable("content_posts", {
   formatTag: text("format_tag"),
   raw: jsonb("raw"),
   syncedAt: timestamp("synced_at").notNull().defaultNow(),
+});
+
+export const observations = pgTable("observations", {
+  source: text("source").notNull(),
+  scope: text("scope").notNull(),
+  metric: text("metric").notNull(),
+  kind: text("kind").$type<"daily" | "snapshot">().notNull(),
+  day: date("day").notNull(),
+  value: numeric("value", { mode: "number" }).notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [unique("observation_identity").on(t.source, t.scope, t.metric, t.kind, t.day)]);
+
+export const syncRuns = pgTable("sync_runs", {
+  id: text("id").primaryKey(),
+  source: text("source").notNull(),
+  scope: text("scope").notNull(),
+  status: text("status").$type<"success" | "partial" | "failed">().notNull(),
+  records: integer("records").notNull(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // --- Discovery candidates (Apify + AI scoring) ---------------------------

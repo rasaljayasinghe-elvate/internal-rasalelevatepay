@@ -21,22 +21,26 @@ export default async function EngineeringPage() {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">Engineering issue list</h1>
-        <div className="flex gap-3 whitespace-nowrap text-sm">
-          <Link
+        <h1 className="text-2xl font-bold tracking-tight">Engineering issues</h1>
+        {groups.length > 0 && <div className="flex flex-wrap gap-3 whitespace-nowrap text-sm">
+          <a
             href="/api/engineering/export?format=markdown"
             className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 font-medium hover:border-brand hover:text-brand"
           >
             Export markdown
-          </Link>
-          <Link
+          </a>
+          <a
             href="/api/engineering/export?format=csv"
             className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 font-medium hover:border-brand hover:text-brand"
           >
             Export CSV
-          </Link>
-        </div>
+          </a>
+        </div>}
       </div>
+      <p className="mt-2 text-sm text-neutral-600">
+        Approved issues from <Link className="text-brand" href="/calls?queue=published#records">published calls</Link>, grouped by type and product area across all dates.
+        {" "}<Link className="text-brand" href="/digest">View weekly digest</Link>
+      </p>
       <p className="mt-1 text-sm text-neutral-600">{SCORING_FORMULA_LABEL}</p>
       {loadError && (
         <div className="mt-4">
@@ -46,7 +50,7 @@ export default async function EngineeringPage() {
 
       <div className="mt-6 space-y-3">
         {groups.map((g, i) => (
-          <div key={g.key} className="rounded-xl border border-neutral-200 bg-white p-4">
+          <div key={g.key} id={g.key} className="scroll-mt-16 rounded-xl border border-neutral-200 bg-white p-4 wrap-anywhere target:border-brand">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-medium">
                 {i + 1}. {g.type.replace(/_/g, " ")} — {g.productArea.replace(/_/g, " ")}
@@ -75,11 +79,19 @@ export default async function EngineeringPage() {
                 </li>
               ))}
             </ul>
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer font-medium">Source calls ({g.callIds.length})</summary>
+              <ul className="mt-2 flex flex-wrap gap-3">
+                {g.callIds.map((id) => (
+                  <li key={id}><Link className="text-brand hover:underline" href={`/calls/${id}`}>Call {id.slice(0, 8)}</Link></li>
+                ))}
+              </ul>
+            </details>
           </div>
         ))}
         {groups.length === 0 && !loadError && (
           <p className="text-sm text-neutral-600">
-            No approved issues yet — publish a reviewed call to populate this list.
+            No published calls have approved issues yet.
           </p>
         )}
       </div>

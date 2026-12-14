@@ -158,6 +158,7 @@ export async function publishCall(callId: string): Promise<{ error?: string }> {
   } catch (err) {
     return { error: databaseErrorMessage(err) };
   }
+  revalidatePath(`/calls/${callId}`);
   revalidatePath("/calls");
   revalidatePath("/engineering");
   revalidatePath("/digest");

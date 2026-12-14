@@ -4,16 +4,18 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CALL_COHORTS, COHORT_LABEL, type CallCohort } from "@/lib/activity-sheet";
 import { createCallFromTranscript } from "@/lib/actions";
+import { isSampleUser } from "@/lib/campaigns";
 
 type Props = {
+  initialCohort: CallCohort;
   users: { userId: string; email: string | null; activity: string; cohort: string | null }[];
 };
 
-export default function NewCallForm({ users }: Props) {
+export default function NewCallForm({ users, initialCohort }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [cohort, setCohort] = useState<CallCohort>("depositors_active");
+  const [cohort, setCohort] = useState<CallCohort>(initialCohort);
   const listed = users.filter((u) => u.cohort === cohort);
   const [userId, setUserId] = useState(listed[0]?.userId ?? "");
   const [callDate, setCallDate] = useState(new Date().toISOString().slice(0, 10));
@@ -22,6 +24,10 @@ export default function NewCallForm({ users }: Props) {
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isSampleUser(userId.trim())) {
+      setError("This ID belongs to a sample customer. Choose a different ID.");
+      return;
+    }
     setError(null);
     startTransition(async () => {
       try {
@@ -128,7 +134,7 @@ export default function NewCallForm({ users }: Props) {
         />
       </label>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
       <button
         type="submit"

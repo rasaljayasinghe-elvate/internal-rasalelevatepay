@@ -22,13 +22,15 @@ export default function AttributionSyncButton({ disabled }: { disabled?: boolean
               setMessage(data.error ?? "Sync failed");
               return;
             }
-            setMessage(`Updated ${data.updated ?? 0} bookings`);
+            setMessage(data.errors?.length
+              ? `Updated ${data.updated ?? 0} bookings with errors. Check Data health.`
+              : `Updated ${data.updated ?? 0} bookings`);
             router.refresh();
           });
         }}
         className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-50"
       >
-        {pending ? "Syncing…" : "Sync Dub clicks"}
+        {pending ? "Syncing…" : "Sync Dub clicks · All regions"}
       </button>
       {message && <p className="text-xs text-neutral-500">{message}</p>}
     </div>

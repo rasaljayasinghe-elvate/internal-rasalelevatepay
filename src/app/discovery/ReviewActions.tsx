@@ -6,9 +6,11 @@ import { useState, useTransition } from "react";
 export default function ReviewActions({
   candidateId,
   status,
+  approved,
 }: {
   candidateId: string;
   status: string;
+  approved: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -27,40 +29,48 @@ export default function ReviewActions({
         setError(data.error ?? "Action failed");
         return;
       }
-      router.refresh();
+      if (action === "approve" && data.creatorId) {
+        router.push(`/creators/${encodeURIComponent(data.creatorId)}`);
+      } else {
+        router.refresh();
+      }
     });
   }
 
   return (
     <div className="flex flex-col items-end gap-2">
-      <div className="flex flex-wrap justify-end gap-2">
-        {status !== "scored" && status !== "shortlisted" && (
+      {!approved && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {status === "discovered" && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => act("score")}
+              className="rounded-lg border border-neutral-200 px-2.5 py-1 text-xs font-medium hover:border-brand disabled:opacity-50"
+            >
+              AI score
+            </button>
+          )}
           <button
             type="button"
             disabled={pending}
-            onClick={() => act("score")}
-            className="rounded-lg border border-neutral-200 px-2.5 py-1 text-xs font-medium hover:border-brand disabled:opacity-50"
+            onClick={() => act("approve")}
+            className="rounded-lg bg-green-700 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
           >
-            AI score
+            Approve &amp; open profile
           </button>
-        )}
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => act("approve")}
-          className="rounded-lg bg-green-700 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
-        >
-          Approve → Shortlist
-        </button>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => act("reject")}
-          className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 disabled:opacity-50"
-        >
-          Reject
-        </button>
-      </div>
+          {status !== "rejected" && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => act("reject")}
+              className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 disabled:opacity-50"
+            >
+              Reject
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap justify-end gap-1">
         {(["en", "si", "es", "pt"] as const).map((lang) => (
           <button

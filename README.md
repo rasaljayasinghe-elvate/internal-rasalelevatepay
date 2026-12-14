@@ -25,8 +25,10 @@ cp .env.example .env.local
 
 npm install
 # Schema + baseline seed ship as Netlify migrations and apply on deploy.
-# Locally (optional): apply with `netlify database migrations apply`
-# or keep using `npm run db:push` / `npm run db:seed` against DATABASE_URL.
+# For Netlify local development, run `netlify database migrations apply`.
+# For standalone local Postgres, apply the SQL migrations in filename order.
+# Schema push alone omits the attribution triggers and review flags.
+npm test
 npm run dev
 ```
 
@@ -59,12 +61,26 @@ for reference; new schema changes should land as Netlify migrations (or
 
 | Area | Path |
 | --- | --- |
-| Multi-region overview | `/` |
-| Content Intelligence (Meta + Metricool fallback) | `/content` |
-| Attribution funnel (Dub + Activity) | `/attribution` |
+| Growth overview and overdue deliverables | `/`, `/work` |
+| Brand content by publication date | `/content` |
+| Acquisition funnel (booking results and unique Dub clicks) | `/attribution` |
+| Reporting coverage, sync status and trends | `/data-health` |
 | Discovery + AI vetting queue | `/discovery` |
 | Creators / Campaigns | `/creators`, `/campaigns` |
-| Call Insights (Voice of Customer) | `/calls`, `/digest`, `/engineering`, `/activity` |
+| Customer Insights | `/calls`, `/digest`, `/engineering`, `/activity` |
+
+## Reporting rollout
+
+After migration, open Data health as an operator. Check the baseline campaign
+against agreements. Legacy clicks and positive signup totals may include copied
+link counters. They are retained but withheld until verified in the linked
+booking's results form. Review each flagged field separately. Do not add Dub
+leads or activity-sheet signups to booking totals.
+
+Cards show the number of qualifying bookings. Costs use matched USD spend and
+outcomes, including spend for a measured zero. Missing USD values are not
+converted at today's rates. Historical comparisons require two complete
+periods of observations; snapshots are levels, not daily gains.
 
 ## Scheduled / ingest endpoints
 

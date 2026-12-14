@@ -1,110 +1,189 @@
+import Link from "next/link";
+import { getSessionUser } from "@/auth";
+import { Funnel, Metrics, recordsLink } from "@/components/Acquisition";
 import { DataError } from "@/components/DataError";
-import { formatCount, formatUsd } from "@/lib/campaigns";
+import { Panel, ReportHeader } from "@/components/Reporting";
+import { bookingMetrics, formatUsd } from "@/lib/campaigns";
 import { databaseErrorMessage } from "@/lib/db";
-import { dubConfig, dubSetupBannerVars, loadAttributionFunnel } from "@/lib/dub";
-import { getSelectedRegionId, regionFilterId } from "@/lib/regions";
+import { dubConfig } from "@/lib/dub";
+import {
+  loadRegionOverview,
+  metrics,
+  missingResults,
+  type Metric,
+} from "@/lib/region-overview";
+import { getSelectedRegionId } from "@/lib/regions";
 import AttributionSyncButton from "./AttributionSyncButton";
 
-export const dynamic = "force-dynamic";
-
-export default async function AttributionPage() {
-  const dub = dubConfig();
-  const selected = await getSelectedRegionId();
-  const regionId = regionFilterId(selected);
-
-  let rows: Awaited<ReturnType<typeof loadAttributionFunnel>> = [];
-  let loadError: string | null = null;
+export default async function AttributionPage({
+  searchParams,
+}: PageProps<"/attribution">) {
+  const [selected, user, query] = await Promise.all([
+    getSelectedRegionId(),
+    getSessionUser(),
+    searchParams,
+  ]);
+  let report;
   try {
-    rows = await loadAttributionFunnel(regionId);
-  } catch (err) {
-    loadError = databaseErrorMessage(err);
+    report = await loadRegionOverview(selected);
+  } catch (error) {
+    return <DataError message={databaseErrorMessage(error)} />;
   }
-
+  const metric =
+    typeof query.metric === "string" && Object.hasOwn(metrics, query.metric)
+      ? metrics[query.metric as Metric]
+      : null;
+  const market = report.byMarket
+    ? report.breakdown.find((b) => b.id === query.market)
+    : undefined;
+  const rows = market
+    ? report.rows.filter((b) => b.regionKey === market.id)
+    : report.rows;
+  const missing = query.metric === "missing";
+  const shown = missing
+    ? rows.filter(missingResults)
+    : metric
+      ? rows.filter(metric.has)
+      : rows;
   return (
-    <div>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-neutral-500">
-            Attribution &amp; Funnel
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">Creator performance</h1>
-          <p className="mt-1 max-w-2xl text-sm text-neutral-600">
-            Clicks from Dub joined to campaign spend and Activity Sheet outcomes. Upload activity
-            with creator codes / UTM to link signups, or POST to{" "}
-            <code className="rounded bg-neutral-100 px-1">/api/ingest/signups</code>.
-          </p>
+    <>
+      <ReportHeader
+        title="Acquisition funnel"
+        note={`${market ? market.name + " · " : ""}Lifetime booking results · USD · Excludes dropped bookings`}
+        action={
+          user?.role === "operator" &&
+          dubConfig().configured && <AttributionSyncButton />
+        }
+      />
+      <div className="space-y-5">
+        <Metrics
+          rows={rows}
+          market={market?.id}
+          keys={[
+            "spendUsd",
+            "costPerSignupUsd",
+            "firstDeposits",
+            "costPerFundedUsd",
+          ]}
+        />
+        <div className="grid items-start gap-5 xl:grid-cols-2">
+          <Funnel rows={rows} market={market?.id} />
+          <Panel title="What counts here">
+            <div className="space-y-3 text-sm leading-6 text-neutral-600">
+              <p>
+                Results come from campaign bookings. Clicks can include uniquely
+                matched Dub links. Dub leads and customer activity imports do
+                not count as signups.
+              </p>
+              <p>
+                Costs use only bookings reporting both USD spend and the
+                outcome, including zero outcomes. Bars below the cards show
+                reporting coverage.
+              </p>
+              <Link
+                className="block font-medium text-brand"
+                href={recordsLink("missing", market?.id)}
+              >
+                See missing results ({rows.filter(missingResults).length}) →
+              </Link>
+              <Link className="block text-brand" href="/data-health">
+                Check data sources →
+              </Link>
+            </div>
+          </Panel>
         </div>
-        <AttributionSyncButton disabled={!dub.configured} />
-      </div>
-
-      {!dub.configured && (
-        <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-5">
-          <h2 className="font-semibold text-amber-950">Dub API not configured</h2>
-          <p className="mt-1 text-sm text-amber-900">
-            Funnel still shows manually entered clicks/signups. To sync Dub automatically, set:
-          </p>
-          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-950">
-            {dubSetupBannerVars().map((v) => (
-              <li key={v}>
-                <code>{v}</code>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {loadError && (
-        <div className="mt-6">
-          <DataError message={loadError} />
-        </div>
-      )}
-
-      <section className="mt-6 overflow-x-auto rounded-2xl border border-neutral-200 bg-white">
-        <table className="min-w-full text-left text-sm">
-          <thead className="border-b border-neutral-200 bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500">
-            <tr>
-              <th className="px-4 py-3 font-medium">Creator</th>
-              <th className="px-4 py-3 font-medium">Campaign</th>
-              <th className="px-4 py-3 text-right font-medium">Spend USD</th>
-              <th className="px-4 py-3 text-right font-medium">Clicks</th>
-              <th className="px-4 py-3 text-right font-medium">Signups</th>
-              <th className="px-4 py-3 text-right font-medium">KYC</th>
-              <th className="px-4 py-3 text-right font-medium">1st deposit</th>
-              <th className="px-4 py-3 text-right font-medium">CPA</th>
-              <th className="px-4 py-3 text-right font-medium">Cost / funded</th>
-              <th className="px-4 py-3 text-right font-medium">ROI</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100">
-            {rows.length === 0 && !loadError && (
-              <tr>
-                <td colSpan={10} className="px-4 py-8 text-neutral-600">
-                  No campaign bookings yet. Add creators to a campaign to build the funnel table.
-                </td>
-              </tr>
+        <div id="records" className="scroll-mt-24">
+          <Panel
+            title={
+              missing
+                ? "Missing results"
+                : metric
+                  ? `${metric.label} · contributing bookings`
+                  : "Bookings"
+            }
+            note={`${shown.length} of ${rows.length} bookings · Select a campaign to review its results.`}
+            action={
+              (market || missing || metric) && (
+                <Link
+                  className="text-sm text-brand"
+                  href="/attribution#records"
+                >
+                  Clear filters
+                </Link>
+              )
+            }
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
+                <thead>
+                  <tr>
+                    {[
+                      "Creator / campaign",
+                      "Spend",
+                      "Clicks",
+                      "Signups",
+                      "KYC",
+                      "Funded",
+                      "Cost / signup",
+                      "Cost / funded",
+                      "Deposit volume",
+                    ].map((label) => (
+                      <th
+                        key={label}
+                        className="p-2 text-xs font-medium text-neutral-500 first:text-left"
+                      >
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((b) => {
+                    const m = bookingMetrics(b);
+                    return (
+                      <tr
+                        key={b.id}
+                        className="border-t border-neutral-100 hover:bg-brand-50/40"
+                      >
+                        <th scope="row" className="p-2 text-left font-medium">
+                          <Link href={`/creators/${b.creatorId}`}>
+                            {b.creatorName}
+                          </Link>
+                          <Link
+                            className="block text-xs text-brand"
+                            href={b.href}
+                          >
+                            {b.campaignName} · {b.market} →
+                          </Link>
+                        </th>
+                        {[
+                          formatUsd(m.spendUsd),
+                          b.clicks,
+                          b.signups,
+                          b.kycCompletions,
+                          b.firstDeposits,
+                          formatUsd(m.costPerSignupUsd),
+                          formatUsd(m.costPerFundedUsd),
+                          formatUsd(b.depositedVolumeUsd),
+                        ].map((v, i) => (
+                          <td key={i} className="p-2">
+                            {v ?? "—"}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {!shown.length && (
+              <p className="p-4 text-sm text-neutral-500">
+                No bookings match this selection.
+              </p>
             )}
-            {rows.map((row) => (
-              <tr key={row.bookingId} className="hover:bg-brand-50/40">
-                <td className="px-4 py-3">
-                  <div className="font-medium">{row.creatorName}</div>
-                  <div className="text-xs text-neutral-500">{row.regionCode ?? "—"}</div>
-                </td>
-                <td className="px-4 py-3">{row.campaignName}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatUsd(row.spendUsd)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCount(row.clicks)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCount(row.signups)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCount(row.kycCompletions)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCount(row.firstDeposits)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatUsd(row.cpaUsd)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatUsd(row.costPerFundedUsd)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">
-                  {row.roi == null ? "—" : `${(row.roi * 100).toFixed(0)}%`}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-    </div>
+          </Panel>
+        </div>
+      </div>
+    </>
   );
 }

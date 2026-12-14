@@ -1,10 +1,10 @@
 // Meta Graph API helpers for Elevate Pay brand Instagram / Facebook content.
 // Docs: https://developers.facebook.com/docs/graph-api/
 
-import { randomUUID } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { RegionRow } from "@/lib/regions";
+import { snapshot, trackSync } from "./history";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 
@@ -51,7 +51,11 @@ async function graphGet<T>(path: string, token: string, params: Record<string, s
   return (await res.json()) as T;
 }
 
-async function fetchMediaInsights(mediaId: string, token: string, metrics: string[]): Promise<InsightsMap> {
+async function fetchMediaInsights(
+  mediaId: string,
+  token: string,
+  metrics: string[],
+): Promise<InsightsMap | null> {
   try {
     const data = await graphGet<{ data?: { name: string; values?: { value: number }[] }[] }>(
       `/${mediaId}/insights`,
@@ -66,7 +70,7 @@ async function fetchMediaInsights(mediaId: string, token: string, metrics: strin
     return out;
   } catch (err) {
     console.warn(`Meta insights failed for ${mediaId}:`, err);
-    return {};
+    return null;
   }
 }
 
@@ -78,8 +82,7 @@ function engagementRate(input: {
   saves?: number | null;
   shares?: number | null;
 }): number | null {
-  const interactions =
-    (input.likes ?? 0) + (input.comments ?? 0) + (input.saves ?? 0) + (input.shares ?? 0);
+  const interactions = (input.likes ?? 0) + (input.comments ?? 0) + (input.saves ?? 0) + (input.shares ?? 0);
   const base = input.reach || input.views;
   if (!base) return null;
   return (interactions / base) * 100;
@@ -105,7 +108,18 @@ function guessFormatTag(mediaType?: string, productType?: string): string | null
   return mediaType?.toLowerCase() ?? null;
 }
 
-export async function syncRegionMetaContent(region: RegionRow): Promise<{ upserted: number; errors: string[] }> {
+export async function syncRegionMetaContent(
+  region: RegionRow,
+): Promise<{ upserted: number; errors: string[] }> {
+  return trackSync(
+    "Meta",
+    region.code,
+    () => syncRegion(region),
+    (result) => ({ records: result.upserted, incomplete: !!result.errors.length }),
+  );
+}
+
+async function syncRegion(region: RegionRow) {
   const { accessToken, configured } = metaConfig();
   if (!configured) {
     return { upserted: 0, errors: ["META_ACCESS_TOKEN is not set"] };
@@ -116,7 +130,7 @@ export async function syncRegionMetaContent(region: RegionRow): Promise<{ upsert
 
   if (region.metaIgAccountId) {
     try {
-      const n = await syncIgAccount(region, region.metaIgAccountId, accessToken);
+      const n = await syncIgAccount(region, region.metaIgAccountId, accessToken, errors);
       upserted += n;
     } catch (err) {
       errors.push(`IG ${region.code}: ${err instanceof Error ? err.message : String(err)}`);
@@ -147,7 +161,12 @@ export async function syncRegionMetaContent(region: RegionRow): Promise<{ upsert
   return { upserted, errors };
 }
 
-async function syncIgAccount(region: RegionRow, igUserId: string, token: string): Promise<number> {
+async function syncIgAccount(
+  region: RegionRow,
+  igUserId: string,
+  token: string,
+  errors: string[],
+): Promise<number> {
   const list = await graphGet<{ data?: GraphMedia[] }>(`/${igUserId}/media`, token, {
     fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count",
     limit: "25",
@@ -155,13 +174,15 @@ async function syncIgAccount(region: RegionRow, igUserId: string, token: string)
 
   let count = 0;
   for (const media of list.data ?? []) {
-    const insights = await fetchMediaInsights(media.id, token, [
+    const result = await fetchMediaInsights(media.id, token, [
       "views",
       "reach",
       "saved",
       "shares",
       "total_interactions",
     ]);
+    if (!result) errors.push(`IG ${region.code}: insights unavailable for ${media.id}`);
+    const insights = result ?? {};
     const views = insights.views ?? null;
     const reach = insights.reach ?? null;
     const likes = media.like_count ?? null;
@@ -215,9 +236,7 @@ async function syncFbPage(region: RegionRow, pageId: string, token: string): Pro
     const likes =
       typeof media.likes?.summary?.total_count === "number" ? media.likes.summary.total_count : null;
     const comments =
-      typeof media.comments?.summary?.total_count === "number"
-        ? media.comments.summary.total_count
-        : null;
+      typeof media.comments?.summary?.total_count === "number" ? media.comments.summary.total_count : null;
     const shares = typeof media.shares?.count === "number" ? media.shares.count : null;
     const caption = media.message ?? null;
     const permalink = media.permalink_url ?? null;
@@ -250,9 +269,14 @@ async function syncFbPage(region: RegionRow, pageId: string, token: string): Pro
 async function enrichWithAdInsights(region: RegionRow, adAccountId: string, token: string) {
   const account = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
   const data = await graphGet<{
-    data?: { spend?: string; actions?: { action_type: string; value: string }[]; campaign_name?: string }[];
+    data?: {
+      spend?: string;
+      account_currency?: string;
+      actions?: { action_type: string; value: string }[];
+      campaign_name?: string;
+    }[];
   }>(`/${account}/insights`, token, {
-    fields: "spend,actions,campaign_name",
+    fields: "spend,account_currency,actions,campaign_name",
     date_preset: "last_30d",
     level: "campaign",
     limit: "25",
@@ -260,7 +284,8 @@ async function enrichWithAdInsights(region: RegionRow, adAccountId: string, toke
 
   // Store a summary row so the Content tab can show paid spend even without post-level join keys.
   const spend = (data.data ?? []).reduce((sum, row) => sum + Number(row.spend ?? 0), 0);
-  if (!Number.isFinite(spend) || spend <= 0) return;
+  if (!data.data?.length || !Number.isFinite(spend) || data.data.some((row) => row.spend == null)) return;
+  const currency = data.data[0].account_currency ?? null;
 
   const results = (data.data ?? []).reduce((sum, row) => {
     const lead = row.actions?.find((a) => a.action_type === "lead" || a.action_type === "link_click");
@@ -284,9 +309,8 @@ async function enrichWithAdInsights(region: RegionRow, adAccountId: string, toke
     engagementRate: null,
     boosted: true,
     adSpendLocal: String(spend),
-    adSpendCurrency: "USD",
-    // Meta Ads Insights spend is returned in the ad account currency; treat as USD until region FX is wired per account.
-    adSpendUsd: String(spend),
+    adSpendCurrency: currency,
+    adSpendUsd: currency === "USD" ? String(spend) : null,
     adResults: Number.isFinite(results) ? Math.round(results) : null,
     hookType: "paid",
     formatTag: "ads",
@@ -355,6 +379,20 @@ async function upsertContentPost(input: {
   if (existing) {
     await db.update(schema.contentPosts).set(values).where(eq(schema.contentPosts.id, existing.id));
   } else {
-    await db.insert(schema.contentPosts).values({ id: randomUUID(), ...values });
+    await db
+      .insert(schema.contentPosts)
+      .values({ id: `meta:${input.platform}:${input.externalId}`, ...values })
+      .onConflictDoUpdate({ target: schema.contentPosts.id, set: values });
+  }
+  if (input.mediaType !== "ADS_SUMMARY") {
+    const { views, reach, likes, comments, saves, shares } = input;
+    await snapshot("Meta", `${input.platform}:${input.externalId}`, {
+      views,
+      reach,
+      likes,
+      comments,
+      saves,
+      shares,
+    });
   }
 }

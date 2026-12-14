@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { SAMPLE_USER_IDS } from "@/lib/campaigns";
 import { getSessionUser } from "@/auth";
 import { CALL_COHORTS, COHORT_LABEL, isCallCohort } from "@/lib/activity-sheet";
 import { DataError } from "@/components/DataError";
@@ -20,27 +21,43 @@ export default async function ActivityPage({
   let users: Awaited<ReturnType<typeof db.query.users.findMany>> = [];
   let loadError: string | null = null;
   try {
-    users = await db.query.users.findMany({ orderBy: (u, { desc }) => desc(u.updatedAt) });
+    users = await db.query.users.findMany({
+      where: (u, { notInArray }) => notInArray(u.userId, SAMPLE_USER_IDS),
+      orderBy: (u, { desc }) => desc(u.updatedAt),
+    });
   } catch (err) {
     loadError = databaseErrorMessage(err);
   }
 
+  const isOperator = viewer?.role === "operator";
+  const listQuery = cohort ? `?cohort=${cohort}` : "";
+  const shown = users.filter((u) => !cohort || u.cohort === cohort);
   return (
     <div>
-      <h1 className="text-2xl font-bold tracking-tight">Weekly activity sheet</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Customer activity</h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Each tab needs an email or a user id. Other columns are optional:
-        signup_date, kyc_status, first_deposit_date, total_deposited,
-        payout_count, last_active_date. Pick the list before uploading. A later
-        upload of the same email or user id moves them onto that list.
+        Current customer lists. <Link className="text-brand" href={`/calls${listQuery}`}>View calls by list at call time</Link>
+        {isOperator && <> · <Link className="text-brand" href={`/calls/new${listQuery}`}>Log a call</Link></>}
       </p>
+      {isOperator && (
+        <section className="mt-4 rounded-xl border border-neutral-200 bg-white p-4">
+          <h2 className="font-semibold">Import activity CSV</h2>
+          <p className="mt-1 text-sm text-neutral-600">
+            Include email or user_id. Importing an existing customer moves them to the selected list.
+          </p>
+          <details className="mt-1 text-sm text-neutral-600">
+            <summary className="cursor-pointer">Optional columns</summary>
+            signup_date, kyc_status, first_deposit_date, total_deposited, payout_count, last_active_date
+          </details>
+          <UploadForm key={cohort} initialCohort={cohort ?? "depositors_active"} />
+        </section>
+      )}
       {loadError && (
         <div className="mt-4">
           <DataError message={loadError} />
         </div>
       )}
-      {viewer?.role === "operator" && <UploadForm />}
-
+      {!loadError && <>
       <div className="mt-6 flex flex-wrap gap-2 text-sm">
         <FilterLink href="/activity" active={!cohort}>
           All ({users.length})
@@ -53,7 +70,7 @@ export default async function ActivityPage({
       </div>
 
       <h2 className="mt-6 font-medium">
-        Users ({cohort ? users.filter((u) => u.cohort === cohort).length : users.length})
+        Customers ({shown.length})
       </h2>
       <div className="mt-2 overflow-x-auto rounded-xl border border-neutral-200 bg-white">
         <table className="w-full text-sm">
@@ -68,9 +85,7 @@ export default async function ActivityPage({
             </tr>
           </thead>
           <tbody>
-            {users
-              .filter((u) => !cohort || u.cohort === cohort)
-              .map((u) => (
+            {shown.map((u) => (
               <tr key={u.userId} className="border-t border-neutral-100">
                 <td className="p-2">
                   <div>{u.email ?? u.userId}</div>
@@ -87,12 +102,13 @@ export default async function ActivityPage({
             ))}
           </tbody>
         </table>
-        {users.filter((u) => !cohort || u.cohort === cohort).length === 0 && !loadError && (
+        {shown.length === 0 && (
           <p className="p-4 text-sm text-neutral-600">
             {users.length === 0 ? "No activity data uploaded yet." : "Nobody on this list yet."}
           </p>
         )}
       </div>
+      </>}
     </div>
   );
 }
@@ -109,6 +125,7 @@ function FilterLink({
   return (
     <Link
       href={href}
+      aria-current={active ? "page" : undefined}
       className={
         "rounded-md px-3 py-1 transition-colors " +
         (active ? "bg-brand-50 font-medium text-brand" : "text-neutral-600 hover:bg-neutral-100 hover:text-navy")

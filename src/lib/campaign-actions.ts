@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { requireOperator } from "@/auth";
+import { getSelectedRegionId } from "./regions";
 import { toIsoDate } from "./activity-sheet";
-import { databaseErrorMessage, db, schema } from "./db";
+import { db, schema } from "./db";
 import { metricoolConfig, pullBrandTotals } from "./metricool";
 
 // Every action takes (previous state, FormData) so forms can use
@@ -100,7 +101,8 @@ async function run(work: () => Promise<void>, paths: string[]): Promise<ActionSt
     await work();
   } catch (err) {
     if (err instanceof InputError) return { error: err.message };
-    return { error: databaseErrorMessage(err) };
+    console.error(err);
+    return { error: "Could not save changes. Try again or check Data health." };
   }
   // "layout" so detail pages under each path refresh too.
   for (const p of paths) revalidatePath(p, "layout");
@@ -201,8 +203,7 @@ export async function deletePlatform(_: ActionState, fd: FormData): Promise<Acti
 // --- Quoted rates ---------------------------------------------------------
 
 function rateFields(fd: FormData) {
-  const amountLocal =
-    numeric(fd, "amountLocal", "Local amount") ?? numeric(fd, "amountLkr", "Local amount");
+  const amountLocal = numeric(fd, "amountLocal", "Local amount") ?? numeric(fd, "amountLkr", "Local amount");
   return {
     label: required(fd, "label", "Package"),
     amountLocal,
@@ -268,7 +269,8 @@ export async function createCampaign(_: ActionState, fd: FormData): Promise<Acti
     await db.insert(schema.campaigns).values({ id, ...campaignFields(fd) });
   }, ["/campaigns"]);
   if (result?.error) return result;
-  redirect(`/campaigns/${id}`);
+  const creator = text(fd, "creator");
+  redirect(`/campaigns/${id}${creator ? `?creator=${encodeURIComponent(creator)}#add-booking` : ""}`);
 }
 
 export async function updateCampaign(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -291,13 +293,30 @@ export async function deleteCampaign(_: ActionState, fd: FormData): Promise<Acti
 // --- Creators on a campaign -----------------------------------------------
 
 export async function addBooking(_: ActionState, fd: FormData): Promise<ActionState> {
-  return run(async () => {
+  const id = randomUUID();
+  const result = await run(async () => {
     const campaignId = required(fd, "campaignId", "Campaign");
     const creatorId = required(fd, "creatorId", "Creator");
+    const selected = await getSelectedRegionId();
+    const campaign = await db.query.campaigns.findFirst({
+      columns: { regionId: true },
+      where: eq(schema.campaigns.id, campaignId),
+    });
+    const creator = await db.query.creators.findFirst({
+      columns: { regionId: true },
+      where: eq(schema.creators.id, creatorId),
+    });
+    if (
+      !campaign ||
+      !creator ||
+      (selected !== "all" && [campaign, creator].some((row) => (row.regionId ?? "unassigned") !== selected))
+    ) {
+      throw new InputError("Select a region that includes both the campaign and creator.");
+    }
     const rateId = text(fd, "rateId");
     let agreedLocal =
       numeric(fd, "agreedLocal", "Agreed amount") ?? numeric(fd, "agreedLkr", "Agreed amount");
-    let currency = text(fd, "currency") ?? "LKR";
+    let currency = text(fd, "currency")?.toUpperCase() ?? "USD";
     let agreedUsd = numeric(fd, "agreedUsd", "Agreed USD");
 
     const existing = await db.query.campaignCreators.findFirst({
@@ -315,13 +334,17 @@ export async function addBooking(_: ActionState, fd: FormData): Promise<ActionSt
       if (!rate || rate.creatorId !== creatorId) {
         throw new InputError("That package belongs to a different creator.");
       }
-      agreedLocal ??= rate.amountLocal;
+      // A negotiated local price invalidates the package's quoted USD equivalent.
+      if (agreedLocal == null && agreedUsd == null) {
+        agreedLocal = rate.amountLocal;
+        agreedUsd = rate.amountUsd;
+      }
       currency = rate.currency || currency;
-      agreedUsd ??= rate.amountUsd;
     }
+    if (currency === "USD") agreedUsd ??= agreedLocal;
 
     await db.insert(schema.campaignCreators).values({
-      id: randomUUID(),
+      id,
       campaignId,
       creatorId,
       rateId,
@@ -331,6 +354,8 @@ export async function addBooking(_: ActionState, fd: FormData): Promise<ActionSt
       status: "quoted",
     });
   }, ["/campaigns", "/creators"]);
+  if (result?.error) return result;
+  redirect(`/campaigns/${encodeURIComponent(required(fd, "campaignId", "Campaign"))}#booking-${id}`);
 }
 
 function lodgeFields(fd: FormData) {
@@ -393,9 +418,7 @@ export async function refreshMetricool(_: ActionState, fd: FormData): Promise<Ac
     const id = required(fd, "id", "Campaign");
     const config = metricoolConfig();
     if (!config.configured) {
-      throw new InputError(
-        "Add METRICOOL_TOKEN and METRICOOL_USER_ID on the server. The token is in Metricool under Account settings, API.",
-      );
+      throw new InputError("Brand reporting is unavailable. Check Data health.");
     }
 
     const campaign = await db.query.campaigns.findFirst({
@@ -427,7 +450,8 @@ export async function refreshMetricool(_: ActionState, fd: FormData): Promise<Ac
 
     const snapshot = await pullBrandTotals({ blogId, from, to: to < from ? from : to, networks });
     await db.update(schema.campaigns).set({ metricoolSnapshot: snapshot }).where(eq(schema.campaigns.id, id));
-    if (snapshot.error && snapshot.series.length === 0) throw new InputError(snapshot.error);
+    if (snapshot.error && snapshot.series.length === 0)
+      throw new InputError("Refresh failed. Check Data health.");
   }, ["/", "/campaigns"]);
 }
 
@@ -444,12 +468,13 @@ export async function updateBooking(_: ActionState, fd: FormData): Promise<Actio
       .update(schema.campaignCreators)
       .set({
         status: oneOf(fd, "status", BOOKING_STATUSES, "booking status"),
-        agreedLocal:
-          numeric(fd, "agreedLocal", "Agreed amount") ?? numeric(fd, "agreedLkr", "Agreed amount"),
+        agreedLocal: numeric(fd, "agreedLocal", "Agreed amount") ?? numeric(fd, "agreedLkr", "Agreed amount"),
         currency: text(fd, "currency") ?? "LKR",
         agreedUsd: numeric(fd, "agreedUsd", "Agreed USD"),
         clicks: integer(fd, "clicks", "Clicks"),
         signups: integer(fd, "signups", "Signups"),
+        reviewClicks: checked(fd, "verifyClicks") ? false : undefined,
+        reviewSignups: checked(fd, "verifySignups") ? false : undefined,
         kycCompletions: integer(fd, "kycCompletions", "KYC completions"),
         firstDeposits: integer(fd, "firstDeposits", "First deposits"),
         notes: text(fd, "notes"),
@@ -484,9 +509,16 @@ function deliverableFields(fd: FormData) {
 
 export async function addDeliverable(_: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
+    const campaignCreatorId = required(fd, "campaignCreatorId", "Booking");
+    const booking = await db.query.campaignCreators.findFirst({
+      where: eq(schema.campaignCreators.id, campaignCreatorId),
+      with: { campaign: { columns: { regionId: true } } },
+    });
+    if (!booking) throw new InputError("Booking not found.");
     await db.insert(schema.deliverables).values({
       id: randomUUID(),
-      campaignCreatorId: required(fd, "campaignCreatorId", "Booking"),
+      campaignCreatorId,
+      regionId: booking.campaign.regionId,
       ...deliverableFields(fd),
     });
   }, ["/campaigns"]);
@@ -512,8 +544,6 @@ export async function setDeliverableStatus(_: ActionState, fd: FormData): Promis
 
 export async function deleteDeliverable(_: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    await db
-      .delete(schema.deliverables)
-      .where(eq(schema.deliverables.id, required(fd, "id", "Deliverable")));
+    await db.delete(schema.deliverables).where(eq(schema.deliverables.id, required(fd, "id", "Deliverable")));
   }, ["/campaigns"]);
 }

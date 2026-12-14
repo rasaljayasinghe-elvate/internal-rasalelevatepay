@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DataError } from "@/components/DataError";
 import { databaseErrorMessage } from "@/lib/db";
 import { buildWeeklyDigest, digestToMarkdown } from "@/lib/digest";
@@ -7,23 +8,26 @@ export const dynamic = "force-dynamic";
 
 
 export default async function DigestPage() {
-  let markdown = "";
-  let loadError: string | null = null;
+  let digest;
   try {
-    markdown = digestToMarkdown(await buildWeeklyDigest());
+    digest = await buildWeeklyDigest();
   } catch (err) {
-    loadError = databaseErrorMessage(err);
+    return <div><h1 className="mb-4 text-2xl font-bold">Weekly digest</h1><DataError message={databaseErrorMessage(err)} /></div>;
   }
 
   return (
     <div>
-      <h1 className="text-2xl font-bold tracking-tight">Weekly manager digest</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Weekly digest</h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Generated from approved issues on published calls from the last 7
-        days. Edit before sending (R7) — posting to Slack/Notion is on the v1
-        roadmap (R11).
+        {digest.periodStart} to {digest.periodEnd} UTC ·{" "}
+        <Link className="text-brand" href="/calls?queue=published&period=digest#records">
+          {digest.callsHeld} published {digest.callsHeld === 1 ? "call" : "calls"}
+        </Link> · Approved issues only
       </p>
-      {loadError ? <div className="mt-4"><DataError message={loadError} /></div> : <DigestEditor initialMarkdown={markdown} />}
+      <Link href="/engineering" className="text-sm text-brand">All engineering issues</Link>
+      {digest.callsHeld
+        ? <DigestEditor initialMarkdown={digestToMarkdown(digest)} />
+        : <p className="mt-4 text-sm">No published calls in this period. <Link href="/calls" className="text-brand">View all calls</Link></p>}
     </div>
   );
 }
