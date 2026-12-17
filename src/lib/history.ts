@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db, schema } from "./db";
 
-type Source = "Dub" | "Meta" | "Metricool";
+type Source = "Dub" | "Meta" | "Meta Ads" | "Metricool" | "Apify";
 type Observation = typeof schema.observations.$inferInsert;
 
 export async function saveHistory(rows: Observation[]) {

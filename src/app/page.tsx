@@ -1,9 +1,17 @@
 import Link from "next/link";
+import { getSessionUser } from "@/auth";
 import { Funnel, Metrics } from "@/components/Acquisition";
 import { DataError } from "@/components/DataError";
+import { DateRangeSelector } from "@/components/DateRangeSelector";
+import { MetaAdsMetrics } from "@/components/MetaAdsMetrics";
+import { OverviewTrends } from "@/components/OverviewTrends";
 import { Bars, Panel, ReportHeader } from "@/components/Reporting";
-import { formatUsd } from "@/lib/campaigns";
+import { SyncStatusStrip } from "@/components/SyncStatusStrip";
+import { formatUsd, campaignTotals } from "@/lib/campaigns";
 import { databaseErrorMessage } from "@/lib/db";
+import { parseDateRangeKey } from "@/lib/date-range";
+import { loadMetaAdsTotals } from "@/lib/meta-ads";
+import { loadOverviewTrends } from "@/lib/overview-trends";
 import {
   loadRegionOverview,
   missingResults,
@@ -11,22 +19,39 @@ import {
   pendingReviews,
 } from "@/lib/region-overview";
 import { getSelectedRegionId } from "@/lib/regions";
+import { loadSyncStatus } from "@/lib/sync-status";
 
 export default async function Home({ searchParams }: PageProps<"/">) {
+  const params = await searchParams;
   const selected = await getSelectedRegionId();
-  const rank =
-    (await searchParams).rank === "funded" ? "firstDeposits" : "spendUsd";
+  const range = parseDateRangeKey(
+    typeof params.range === "string" ? params.range : null,
+  );
+  const rank = params.rank === "funded" ? "firstDeposits" : "spendUsd";
+  const viewer = await getSessionUser();
+
   let report;
   let reviews;
+  let ads;
+  let trends;
+  let syncStatus;
   try {
-    [report, reviews] = await Promise.all([
-      loadRegionOverview(selected),
+    [report, reviews, syncStatus] = await Promise.all([
+      loadRegionOverview(selected, range),
       pendingReviews(selected),
+      loadSyncStatus(),
+    ]);
+    const window = report.window;
+    [ads, trends] = await Promise.all([
+      loadMetaAdsTotals({ since: window.since, until: window.until }),
+      loadOverviewTrends(window),
     ]);
   } catch (error) {
     return <DataError message={databaseErrorMessage(error)} />;
   }
-  const { rows, breakdown, byMarket } = report;
+
+  const { rows, breakdown, byMarket, window } = report;
+  const totals = campaignTotals(rows);
   const tasks = [
     {
       label: "Overdue deliverables",
@@ -47,25 +72,40 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const ranked = breakdown
     .filter((b) => b[rank] != null)
     .sort((a, b) => (b[rank] ?? 0) - (a[rank] ?? 0));
+
+  const rangeNote =
+    window.since == null
+      ? "All-time campaign results"
+      : `${window.since} → ${window.until}`;
+
   return (
     <>
       <ReportHeader
         title="Overview"
-        note="Lifetime campaign results · Agreed spend in USD · Dropped bookings excluded"
+        note={`${rangeNote} · Creator spend in USD · Dropped bookings excluded`}
         action={
-          <Link
-            href="/attribution"
-            className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark"
-          >
-            View acquisition →
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <DateRangeSelector selected={range} rank={rank === "firstDeposits" ? "funded" : undefined} />
+            <Link
+              href="/attribution"
+              className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark"
+            >
+              View acquisition →
+            </Link>
+          </div>
         }
       />
       <div className="space-y-5">
+        <SyncStatusStrip
+          sources={syncStatus}
+          canSync={viewer?.role === "operator"}
+        />
         <Metrics
           rows={rows}
           keys={["spendUsd", "signups", "firstDeposits", "costPerFundedUsd"]}
         />
+        <MetaAdsMetrics ads={ads} creatorSpend={totals.spendUsd} />
+        <OverviewTrends points={trends} />
         <div className="grid gap-5 lg:grid-cols-[1.45fr_1fr]">
           <div className="contents lg:block">
             <div className="order-last lg:order-first">
@@ -98,20 +138,26 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         </div>
         <Panel
           title={byMarket ? "Compare regions" : "Compare campaigns"}
-          note="Ranked by reported results only"
+          note="Ranked by reported results only · filtered to the selected range"
           action={
             <div className="flex rounded-lg bg-canvas p-1 text-xs font-medium">
-              {(["spendUsd", "firstDeposits"] as const).map((key) => (
-                <Link
-                  key={key}
-                  scroll={false}
-                  aria-current={key === rank ? "true" : undefined}
-                  className={`rounded-md px-3 py-2 ${key === rank ? "bg-white text-brand shadow-xs" : ""}`}
-                  href={key === "spendUsd" ? "/" : "/?rank=funded"}
-                >
-                  {key === "spendUsd" ? "Spend (USD)" : "Funded"}
-                </Link>
-              ))}
+              {(["spendUsd", "firstDeposits"] as const).map((key) => {
+                const params = new URLSearchParams();
+                if (range !== "30d") params.set("range", range);
+                if (key === "firstDeposits") params.set("rank", "funded");
+                const href = params.size ? `/?${params}` : "/";
+                return (
+                  <Link
+                    key={key}
+                    scroll={false}
+                    aria-current={key === rank ? "true" : undefined}
+                    className={`rounded-md px-3 py-2 ${key === rank ? "bg-white text-brand shadow-xs" : ""}`}
+                    href={href}
+                  >
+                    {key === "spendUsd" ? "Spend (USD)" : "Funded"}
+                  </Link>
+                );
+              })}
             </div>
           }
         >

@@ -1,6 +1,12 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { campaignTotals, reportingBooking } from "@/lib/campaigns";
+import {
+  bookingInRange,
+  resolveDateWindow,
+  type DateRangeKey,
+  type DateWindow,
+} from "@/lib/date-range";
 import { listRegions } from "@/lib/regions";
 
 export function scopeRegion(
@@ -26,12 +32,23 @@ export async function pendingReviews(selected: string) {
   );
 }
 
-export async function loadRegionOverview(selected: string) {
+export async function loadRegionOverview(
+  selected: string,
+  rangeKey: DateRangeKey = "all",
+) {
+  const window = resolveDateWindow(rangeKey);
   const [regions, campaigns] = await Promise.all([
     listRegions(),
     db.query.campaigns.findMany({
       where: scopeRegion(schema.campaigns.regionId, selected),
-      columns: { id: true, name: true, regionId: true },
+      columns: {
+        id: true,
+        name: true,
+        regionId: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+      },
       with: {
         bookings: {
           where: and(
@@ -45,15 +62,26 @@ export async function loadRegionOverview(selected: string) {
   ]);
   const names = new Map(regions.map((r) => [r.id, r.name]));
   const rows = campaigns.flatMap((c) =>
-    c.bookings.map((b) => ({
-      ...reportingBooking(b),
-      deliverables: b.deliverables,
-      creatorName: b.creator.name,
-      campaignName: c.name,
-      market: c.regionId ? (names.get(c.regionId) ?? c.regionId) : "Unassigned",
-      regionKey: c.regionId ?? "unassigned",
-      href: `/campaigns/${encodeURIComponent(c.id)}#booking-${encodeURIComponent(b.id)}`,
-    })),
+    c.bookings
+      .filter((b) =>
+        bookingInRange(
+          {
+            goLiveDate: b.goLiveDate,
+            campaignStart: c.startDate,
+            campaignEnd: c.endDate,
+          },
+          window,
+        ),
+      )
+      .map((b) => ({
+        ...reportingBooking(b),
+        deliverables: b.deliverables,
+        creatorName: b.creator.name,
+        campaignName: c.name,
+        market: c.regionId ? (names.get(c.regionId) ?? c.regionId) : "Unassigned",
+        regionKey: c.regionId ?? "unassigned",
+        href: `/campaigns/${encodeURIComponent(c.id)}#booking-${encodeURIComponent(b.id)}`,
+      })),
   );
   const byMarket = selected === "all";
   const groups = byMarket
@@ -71,8 +99,10 @@ export async function loadRegionOverview(selected: string) {
       booked: new Set(members.map((b) => b.creatorId)).size,
     };
   });
-  return { rows, breakdown, byMarket };
+  return { rows, breakdown, byMarket, window };
 }
+
+export type { DateWindow };
 
 export type ReportRow = Awaited<
   ReturnType<typeof loadRegionOverview>

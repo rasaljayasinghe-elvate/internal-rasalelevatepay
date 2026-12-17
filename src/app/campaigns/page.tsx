@@ -15,6 +15,7 @@ import {
   lodgeProgress,
   lodgeSummary,
 } from "@/lib/campaigns";
+import { loadMetaAdsTotals, metaAdsConfig } from "@/lib/meta-ads";
 
 export const dynamic = "force-dynamic";
 
@@ -36,12 +37,21 @@ export default async function CampaignsPage({
   const query = creator ? `?creator=${encodeURIComponent(creator)}` : "";
   let campaigns: Awaited<ReturnType<typeof loadCampaigns>> = [];
   let loadError = false;
+  let metaAds = await loadMetaAdsTotals({
+    since: null,
+    until: new Date().toISOString().slice(0, 10),
+  }).catch(() => null);
   try {
     campaigns = await loadCampaigns(await getSelectedRegionId());
   } catch (err) {
     console.error(err);
     loadError = true;
   }
+
+  const creatorSpend = campaigns.reduce((sum, c) => {
+    const spend = campaignTotals(c.bookings).spendUsd;
+    return sum + (spend ?? 0);
+  }, 0);
 
   return (
     <div>
@@ -59,6 +69,43 @@ export default async function CampaignsPage({
       <p className="mt-2 text-sm text-neutral-600">
         Lifetime results · USD spend and verified signups show bookings with data / eligible bookings.
       </p>
+      {metaAds && (
+        <div className="mt-4 grid gap-3 rounded-xl border border-neutral-200 bg-white p-4 text-sm sm:grid-cols-4">
+          <div>
+            <div className="text-xs text-neutral-500">Creator spend</div>
+            <div className="mt-1 font-semibold tabular-nums">{formatUsd(creatorSpend || null)}</div>
+          </div>
+          <div>
+            <div className="text-xs text-neutral-500">
+              Meta Ads spend
+              {!metaAds.configured && " · setup needed"}
+            </div>
+            <div className="mt-1 font-semibold tabular-nums">
+              {metaAds.configured ? formatUsd(metaAds.spend || null) : "—"}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs text-neutral-500">Combined spend</div>
+            <div className="mt-1 font-semibold tabular-nums">
+              {formatUsd(
+                metaAds.configured || creatorSpend
+                  ? creatorSpend + (metaAds.configured ? metaAds.spend : 0)
+                  : null,
+              )}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs text-neutral-500">
+              Meta Ads results · act_{metaAdsConfig().adAccountId}
+            </div>
+            <div className="mt-1 font-semibold tabular-nums">
+              {metaAds.configured
+                ? (metaAds.results || metaAds.leads).toLocaleString("en-US")
+                : "—"}
+            </div>
+          </div>
+        </div>
+      )}
       {creator && (
         <p className="mt-3 text-sm">
           Choose a campaign to review the package and fee before booking.{" "}
