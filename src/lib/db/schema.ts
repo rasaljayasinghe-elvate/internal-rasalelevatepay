@@ -425,6 +425,38 @@ export const syncRuns = pgTable("sync_runs", {
   finishedAt: timestamp("finished_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// --- Meta Ads daily campaign insights (Marketing API) -------------------
+
+export const metaAdInsights = pgTable(
+  "meta_ad_insights",
+  {
+    id: text("id").primaryKey(),
+    adAccountId: text("ad_account_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    campaignName: text("campaign_name"),
+    day: date("day").notNull(),
+    spend: numeric("spend").notNull().default("0"),
+    impressions: integer("impressions").notNull().default(0),
+    reach: integer("reach"),
+    clicks: integer("clicks").notNull().default(0),
+    cpc: numeric("cpc"),
+    ctr: numeric("ctr"),
+    leads: integer("leads"),
+    results: integer("results"),
+    currency: text("currency").notNull().default("USD"),
+    actions: jsonb("actions").$type<Record<string, unknown>[] | null>(),
+    raw: jsonb("raw"),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("meta_ad_insights_account_campaign_day").on(
+      t.adAccountId,
+      t.campaignId,
+      t.day,
+    ),
+  ],
+);
+
 // --- Discovery candidates (Apify + AI scoring) ---------------------------
 
 export const creatorCandidates = pgTable("creator_candidates", {

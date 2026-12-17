@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import type { RegionRow } from "@/lib/regions";
+import { trackSync } from "./history";
 
 const APIFY_API = "https://api.apify.com/v2";
 
@@ -158,6 +159,23 @@ function mapYouTubeItem(item: Record<string, unknown>, niches: string[]): Discov
  * returns a clear error — never invents fake profiles.
  */
 export async function discoverCreatorsForRegion(input: {
+  region: RegionRow;
+  platforms?: Array<"instagram" | "tiktok" | "youtube">;
+  niches?: string[];
+  handles?: string[];
+}): Promise<{ upserted: number; errors: string[]; runIds: string[] }> {
+  return trackSync(
+    "Apify",
+    input.region.code,
+    () => runDiscovery(input),
+    (result) => ({
+      records: result.upserted,
+      incomplete: result.errors.length > 0,
+    }),
+  );
+}
+
+async function runDiscovery(input: {
   region: RegionRow;
   platforms?: Array<"instagram" | "tiktok" | "youtube">;
   niches?: string[];

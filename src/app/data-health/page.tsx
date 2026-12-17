@@ -2,10 +2,12 @@ import Link from "next/link";
 import { and, asc, count, desc, eq, gte, inArray, max, min, ne, notInArray } from "drizzle-orm";
 import { getSessionUser } from "@/auth";
 import { DataError } from "@/components/DataError";
-import { SAMPLE_USER_IDS, reportingBooking } from "@/lib/campaigns";
+import { SAMPLE_USER_IDS, formatUsd, reportingBooking } from "@/lib/campaigns";
 import { databaseErrorMessage, db, schema } from "@/lib/db";
+import { apifyConfig, apifySetupBannerVars } from "@/lib/apify";
 import { dubConfig, dubSetupBannerVars } from "@/lib/dub";
 import { metaConfig, metaSetupBannerVars } from "@/lib/meta";
+import { metaAdsConfig, metaAdsSetupBannerVars, loadMetaAdsTotals } from "@/lib/meta-ads";
 import { metricoolConfig } from "@/lib/metricool";
 import { colomboToday, shiftDay, trend } from "@/lib/trends";
 
@@ -96,6 +98,10 @@ async function health(series: string, days: number) {
       ),
     baseline: live.filter((row) => row.campaignId === "cmp_sl_nov_2026").length,
     noMeta: regions.filter((r) => !r.metaIgAccountId && !r.metaFbPageId).map((r) => r.code),
+    metaAds: await loadMetaAdsTotals({
+      since: shiftDay(colomboToday(), -days + 1),
+      until: colomboToday(),
+    }),
   };
 }
 
@@ -124,36 +130,62 @@ export default async function DataHealth({
       ready: dubConfig().configured,
       vars: dubSetupBannerVars(),
       description: "Creator links · clicks and leads",
+      match: (source: string) => source === "Dub",
     },
     {
       name: "Meta",
       ready: metaConfig().configured,
       vars: metaSetupBannerVars(),
       description: "Brand posts · latest 25 per account",
+      match: (source: string) => source === "Meta",
+    },
+    {
+      name: "Meta Ads",
+      ready: metaAdsConfig().configured,
+      vars: metaAdsSetupBannerVars(),
+      description: `Paid campaigns · act_${metaAdsConfig().adAccountId}`,
+      match: (source: string) => source === "Meta Ads",
+    },
+    {
+      name: "Apify",
+      ready: apifyConfig().configured,
+      vars: apifySetupBannerVars(),
+      description: "Creator discovery · human review required",
+      match: (source: string) => source === "Apify",
     },
     {
       name: "Metricool",
       ready: metricoolConfig().configured,
       vars: ["METRICOOL_TOKEN", "METRICOOL_USER_ID", "Campaign or default METRICOOL_BLOG_ID"],
       description: "Brand timelines · campaign refresh",
+      match: (source: string) => source === "Metricool",
     },
   ];
   return (
     <div className="space-y-5 text-sm text-neutral-700">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-neutral-950">Data health</h1>
-        <p className="mt-1">All regions · Configuration alone does not confirm a successful sync.</p>
+        <p className="mt-1">
+          All regions · Scheduled every 6 hours via Netlify · Configuration alone does not confirm a
+          successful sync.
+        </p>
       </header>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {sources.map((s) => (
           <section className={panel} key={s.name}>
             <h2 className="text-base font-semibold text-neutral-950">{s.name}</h2>
             <p>{s.description}</p>
             <p className="mt-3 font-medium">{s.ready ? "Credentials set" : "Setup needed"}</p>
             {s.name === "Meta" && data.noMeta.length > 0 && <p>No account: {data.noMeta.join(", ")}</p>}
-            {!data.latest.some((r) => r.source === s.name) && <p>No sync recorded yet</p>}
+            {s.name === "Meta Ads" && data.metaAds.configured && (
+              <p>
+                Last {days}d · {formatUsd(data.metaAds.spend)} spend ·{" "}
+                {data.metaAds.results || data.metaAds.leads} results
+              </p>
+            )}
+            {!data.latest.some((r) => s.match(r.source)) && <p>No sync recorded yet</p>}
             {data.latest
-              .filter((r) => r.source === s.name)
+              .filter((r) => s.match(r.source))
               .map((r) => (
                 <div key={r.id} className="mt-3 border-t border-neutral-100 pt-2">
                   <p className="break-words font-medium">

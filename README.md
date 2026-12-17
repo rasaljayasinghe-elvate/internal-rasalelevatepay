@@ -55,7 +55,12 @@ for reference; new schema changes should land as Netlify migrations (or
    and write APIs return 401.
 2. Optionally set each region’s `meta_ig_account_id` / `meta_fb_page_id` /
    `meta_ad_account_id` after the baseline seed.
-3. Wire cron: `POST /api/cron/sync` with `Authorization: Bearer $CRON_SECRET`.
+3. Set `CRON_SECRET` — Netlify Scheduled Function
+   `netlify/functions/scheduled-sync.mts` posts to `/api/cron/sync` every 6 hours
+   with `Authorization: Bearer $CRON_SECRET` (or `x-cron-secret`). Operators can
+   also trigger the same job from Overview → Run sync.
+4. Optional Meta Ads: `META_ADS_ACCESS_TOKEN` (or reuse `META_ACCESS_TOKEN`) and
+   `META_AD_ACCOUNT_ID` (defaults to bloom `771224225062615`).
 
 ## Main surfaces
 
@@ -84,7 +89,10 @@ periods of observations; snapshots are levels, not daily gains.
 
 ## Scheduled / ingest endpoints
 
-- `GET|POST /api/cron/sync` — Meta + Dub + Apify (header `Authorization: Bearer $CRON_SECRET`)
+- Netlify Scheduled Function `scheduled-sync` — every 6 hours (UTC), background
+- `GET|POST /api/cron/sync` — Meta Graph + Meta Ads + Dub + Metricool + Apify
+  (`Authorization: Bearer $CRON_SECRET` or `x-cron-secret`; no query secrets)
+- `POST /api/ops/sync` — same job, operator session only
 - `POST /api/ingest/signups` — signup webhook (`Authorization: Bearer $INGEST_API_KEY` or `x-api-key`)
 - `POST /api/ingest/content` — content performance upsert (`posts[]`; same `INGEST_API_KEY`)
 - `POST /api/ingest/creators` — creators + campaign spend upsert (`creators[]` / `campaigns[]`; same key)

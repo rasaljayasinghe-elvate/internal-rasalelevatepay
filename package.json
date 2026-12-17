@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@netlify/database": "^2.0.4",
+    "@netlify/functions": "^7.0.0",
     "drizzle-orm": "^0.45.3",
     "next": "16.4.0",
     "postgres": "^3.4.9",
