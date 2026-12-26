@@ -457,6 +457,20 @@ export const metaAdInsights = pgTable(
   ],
 );
 
+// --- Event door check-in (Startup Social) ------------------------------
+
+export const eventGuests = pgTable("event_guests", {
+  code: text("code").primaryKey(),
+  name: text("name").notNull(),
+  company: text("company"),
+  confirmed: boolean("confirmed").notNull().default(false),
+  isWalkIn: boolean("is_walk_in").notNull().default(false),
+  checkedInAt: timestamp("checked_in_at"),
+  checkedInBy: text("checked_in_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 // --- Discovery candidates (Apify + AI scoring) ---------------------------
 
 export const creatorCandidates = pgTable("creator_candidates", {

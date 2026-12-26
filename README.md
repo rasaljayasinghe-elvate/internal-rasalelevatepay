@@ -62,10 +62,20 @@ for reference; new schema changes should land as Netlify migrations (or
 4. Optional Meta Ads: `META_ADS_ACCESS_TOKEN` (or reuse `META_ACCESS_TOKEN`) and
    `META_AD_ACCOUNT_ID` (defaults to bloom `771224225062615`).
 
+## Door check-in (`/checkin`)
+
+Separate shared-password gate for event ushers (not the Control Centre email
+allowlist). Set `CHECKIN_DOOR_SECRET` and `CHECKIN_IMPORT_TOKEN` in Netlify
+(copy from the Cursor Secrets card after generation). Guests live in
+`event_guests` (Netlify Database); import CSV/JSON after deploy — guest names
+are not committed. QR payloads are deep links like `/checkin/c/FD-023`; only a
+logged-in usher tapping **Confirm attendance** records a check-in.
+
 ## Main surfaces
 
 | Area | Path |
 | --- | --- |
+| Door check-in (Startup Social) | `/checkin` |
 | Growth overview and overdue deliverables | `/`, `/work` |
 | Brand content by publication date | `/content` |
 | Acquisition funnel (booking results and unique Dub clicks) | `/attribution` |
@@ -96,6 +106,7 @@ periods of observations; snapshots are levels, not daily gains.
 - `POST /api/ingest/signups` — signup webhook (`Authorization: Bearer $INGEST_API_KEY` or `x-api-key`)
 - `POST /api/ingest/content` — content performance upsert (`posts[]`; same `INGEST_API_KEY`)
 - `POST /api/ingest/creators` — creators + campaign spend upsert (`creators[]` / `campaigns[]`; same key)
+- `POST /api/checkin/import` — guest list upsert (`guests[]` or CSV; `Authorization: Bearer $CHECKIN_IMPORT_TOKEN` or door session)
 
 Human-in-the-loop only: discovery never auto-sends outreach or spends budget.
 

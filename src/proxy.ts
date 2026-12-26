@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { readSessionFromCookieHeader } from "@/auth";
+import { readCheckinFromCookieHeader } from "@/lib/checkin/session-token";
 
 const PUBLIC_PATHS = ["/sign-in", "/robots.txt"];
 
@@ -12,6 +13,13 @@ function isPublic(pathname: string): boolean {
   if (pathname.startsWith("/api/cron/") || pathname.startsWith("/api/ingest/")) {
     return true;
   }
+  // Door check-in has its own password gate + import token.
+  if (pathname === "/checkin" || pathname.startsWith("/checkin/")) {
+    return true;
+  }
+  if (pathname.startsWith("/api/checkin/")) {
+    return true;
+  }
   return false;
 }
 
@@ -21,8 +29,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const user = readSessionFromCookieHeader(request.headers.get("cookie"));
+  const cookie = request.headers.get("cookie");
+  const user = readSessionFromCookieHeader(cookie);
   if (user) {
+    return NextResponse.next();
+  }
+  // Usher door session must not unlock the Control Centre.
+  if (readCheckinFromCookieHeader(cookie) && pathname.startsWith("/api/checkin/")) {
     return NextResponse.next();
   }
 
