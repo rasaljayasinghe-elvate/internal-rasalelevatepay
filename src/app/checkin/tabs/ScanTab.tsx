@@ -239,15 +239,15 @@ export default function ScanTab({
     <div className="relative flex h-full min-h-0 flex-col bg-black">
       <div
         id={regionId}
-        className="absolute inset-0 overflow-hidden bg-black [&_video]:!h-full [&_video]:!w-full [&_video]:!object-cover [&_img]:!h-full [&_img]:!w-full [&_img]:!object-cover"
+        className="checkin-scanner absolute inset-0 overflow-hidden bg-black"
       />
 
       {/* Scan framing + helpers sit above the live feed */}
-      <div className="pointer-events-none absolute inset-0 z-[1] flex flex-col justify-between p-4">
+      <div className="pointer-events-none absolute inset-0 z-[1] flex flex-col justify-between p-4 pb-3">
         <div className="pointer-events-auto self-center rounded-full bg-black/45 px-3 py-1.5 text-xs font-medium text-white/80 backdrop-blur">
           Align QR in the frame
         </div>
-        <div className="pointer-events-auto space-y-2">
+        <div className="pointer-events-auto space-y-2 pb-1">
           {cameraError && (
             <p className="rounded-xl bg-amber-500/90 px-3 py-2 text-sm font-medium text-white">
               {cameraError}
@@ -257,7 +257,7 @@ export default function ScanTab({
             <button
               type="button"
               onClick={() => setShowManual(true)}
-              className="mx-auto flex min-h-12 w-full max-w-sm items-center justify-center rounded-xl bg-black/55 text-sm font-semibold text-white backdrop-blur"
+              className="mx-auto flex min-h-12 w-full max-w-sm items-center justify-center rounded-xl border border-white/25 bg-black/60 text-sm font-semibold text-white backdrop-blur"
             >
               Type code instead
             </button>
@@ -285,11 +285,11 @@ export default function ScanTab({
       </div>
 
       {sheetOpen && (
-        <div className="absolute inset-0 z-30 flex flex-col justify-end">
+        <div className="fixed inset-0 z-40 flex flex-col justify-end">
           <button
             type="button"
             aria-label="Dismiss"
-            className="absolute inset-0 bg-black/55"
+            className="absolute inset-0 bg-black/60"
             onClick={() => clearSheet(true)}
           />
           <div

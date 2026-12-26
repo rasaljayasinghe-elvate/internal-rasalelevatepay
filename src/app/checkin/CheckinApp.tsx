@@ -150,8 +150,9 @@ export default function CheckinApp() {
 
       <nav
         className={`z-20 shrink-0 border-t border-white/10 bg-[#0a0a1f]/98 pb-[env(safe-area-inset-bottom)] backdrop-blur ${
-          sheetOpen ? "pointer-events-none opacity-40" : ""
+          sheetOpen ? "invisible h-0 overflow-hidden border-0 p-0 opacity-0" : ""
         }`}
+        aria-hidden={sheetOpen}
       >
         <div className="mx-auto flex max-w-xl items-stretch justify-between gap-0.5 px-1 pt-1">
           {TABS.map((t) => (
