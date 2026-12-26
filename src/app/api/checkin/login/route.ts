@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   }
 
   const body = (await req.json().catch(() => null)) as { password?: string } | null;
-  const password = body?.password ?? "";
+  const password = String(body?.password ?? "").trim();
   if (!verifyCheckinPassword(password)) {
     return NextResponse.json({ error: "Invalid password." }, { status: 401 });
   }

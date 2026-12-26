@@ -12,16 +12,23 @@ function serverEnv(name: string): string {
   return (process.env as Record<string, string | undefined>)[name]?.trim() ?? "";
 }
 
-/** Door password for ushers. Generated via Secrets card; local mock when unset. */
+/**
+ * Door password for ushers.
+ * Read CHECKIN_DOOR_SECRET with a static process.env access so Next/Netlify
+ * keep the runtime binding (dynamic env[name] alone can be undefined in
+ * bundled route handlers). Short values like "1212" are allowed.
+ */
 export function checkinDoorSecret(): string {
-  const fromEnv = serverEnv("CHECKIN_DOOR_SECRET");
+  const fromEnv =
+    process.env.CHECKIN_DOOR_SECRET?.trim() || serverEnv("CHECKIN_DOOR_SECRET");
   if (fromEnv) return fromEnv;
   if (process.env.NODE_ENV !== "production") return "local-dev-checkin";
   return "";
 }
 
 export function checkinImportToken(): string {
-  const fromEnv = serverEnv("CHECKIN_IMPORT_TOKEN");
+  const fromEnv =
+    process.env.CHECKIN_IMPORT_TOKEN?.trim() || serverEnv("CHECKIN_IMPORT_TOKEN");
   if (fromEnv) return fromEnv;
   if (process.env.NODE_ENV !== "production") return "local-dev-import-token";
   return "";
