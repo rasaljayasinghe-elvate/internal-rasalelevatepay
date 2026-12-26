@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 /** Full-bleed door UI; avoids Control Centre chrome for phone ushers. */
 export default function CheckinLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="checkin-root fixed inset-0 z-[80] overflow-y-auto bg-[#0a0a1f] text-white">
+    <div className="checkin-root fixed inset-0 z-[80] overflow-hidden bg-[#0a0a1f] text-white">
       {children}
     </div>
   );
