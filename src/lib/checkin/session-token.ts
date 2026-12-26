@@ -48,8 +48,9 @@ function signingSecret(): string {
 
 export function verifyCheckinPassword(password: string): boolean {
   const expected = checkinDoorSecret();
-  if (!expected || !password) return false;
-  const a = Buffer.from(password);
+  const provided = password.trim();
+  if (!expected || !provided) return false;
+  const a = Buffer.from(provided);
   const b = Buffer.from(expected);
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
