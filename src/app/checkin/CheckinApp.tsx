@@ -6,9 +6,9 @@ import ScanTab from "./tabs/ScanTab";
 import ListTab from "./tabs/ListTab";
 import StatsTab from "./tabs/StatsTab";
 import WalkInTab from "./tabs/WalkInTab";
-import AdminTab from "./tabs/AdminTab";
+import ToolsTab from "./tabs/ToolsTab";
 
-type Tab = "scan" | "list" | "stats" | "walkin" | "admin";
+type Tab = "scan" | "list" | "stats" | "walkin" | "tools";
 
 type Stats = {
   total: number;
@@ -23,7 +23,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "list", label: "List" },
   { id: "stats", label: "Stats" },
   { id: "walkin", label: "Walk-in" },
-  { id: "admin", label: "Admin" },
+  { id: "tools", label: "Tools" },
 ];
 
 export default function CheckinApp() {
@@ -94,7 +94,7 @@ export default function CheckinApp() {
         )}
         {tab === "stats" && <StatsTab stats={stats} onRefresh={refresh} />}
         {tab === "walkin" && <WalkInTab onCreated={refresh} />}
-        {tab === "admin" && <AdminTab guests={guests} onImported={refresh} />}
+        {tab === "tools" && <ToolsTab guests={guests} onImported={refresh} />}
       </div>
 
       <nav className="fixed bottom-0 left-0 right-0 z-20 border-t border-white/10 bg-[#0a0a1f]/98 pb-[env(safe-area-inset-bottom)] backdrop-blur">

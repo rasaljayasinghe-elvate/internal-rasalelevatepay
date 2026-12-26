@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import type { GuestPublic } from "@/lib/checkin/types";
 import { downloadGuestQrZip } from "@/lib/checkin/qr-client";
 
-export default function AdminTab({
+export default function ToolsTab({
   guests,
   onImported,
 }: {
