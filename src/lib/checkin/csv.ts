@@ -37,6 +37,14 @@ export function splitCsvLine(line: string): string[] {
   return out;
 }
 
+function headerIndex(header: string[], names: string[]): number {
+  for (const name of names) {
+    const i = header.indexOf(name);
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
 export function parseGuestCsv(text: string): GuestUpsert[] {
   const lines = text
     .replace(/^\uFEFF/, "")
@@ -46,14 +54,19 @@ export function parseGuestCsv(text: string): GuestUpsert[] {
   if (lines.length === 0) return [];
 
   const header = splitCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
-  const hasHeader =
-    header.includes("code") && header.includes("name");
+  const hasHeader = header.includes("code") && header.includes("name");
   const start = hasHeader ? 1 : 0;
   const idx = {
     code: hasHeader ? header.indexOf("code") : 0,
     name: hasHeader ? header.indexOf("name") : 1,
     company: hasHeader ? header.indexOf("company") : 2,
     confirmed: hasHeader ? header.indexOf("confirmed") : 3,
+    photoUrl: hasHeader
+      ? headerIndex(header, ["photo_url", "photo", "avatar", "image", "headshot"])
+      : -1,
+    linkedinUrl: hasHeader
+      ? headerIndex(header, ["linkedin_url", "linkedin", "linkedin_profile"])
+      : -1,
   };
 
   const rows: GuestUpsert[] = [];
@@ -66,7 +79,11 @@ export function parseGuestCsv(text: string): GuestUpsert[] {
       idx.company >= 0 ? (cols[idx.company] ?? "").trim() || null : null;
     const confirmed =
       idx.confirmed >= 0 ? parseConfirmed(cols[idx.confirmed]) : false;
-    rows.push({ code, name, company, confirmed });
+    const photoUrl =
+      idx.photoUrl >= 0 ? (cols[idx.photoUrl] ?? "").trim() || null : null;
+    const linkedinUrl =
+      idx.linkedinUrl >= 0 ? (cols[idx.linkedinUrl] ?? "").trim() || null : null;
+    rows.push({ code, name, company, confirmed, photoUrl, linkedinUrl });
   }
   return rows;
 }
@@ -82,6 +99,8 @@ export function guestsToCsv(guests: EventGuest[]): string {
     "name",
     "company",
     "confirmed",
+    "photo_url",
+    "linkedin_url",
     "is_walk_in",
     "checked_in_at",
     "checked_in_by",
@@ -94,6 +113,8 @@ export function guestsToCsv(guests: EventGuest[]): string {
         csvEscape(g.name),
         csvEscape(g.company ?? ""),
         g.confirmed ? "Yes" : "No",
+        csvEscape(g.photoUrl ?? ""),
+        csvEscape(g.linkedinUrl ?? ""),
         g.isWalkIn ? "Yes" : "No",
         g.checkedInAt ? g.checkedInAt.toISOString() : "",
         csvEscape(g.checkedInBy ?? ""),

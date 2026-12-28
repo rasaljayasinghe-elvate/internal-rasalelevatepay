@@ -79,8 +79,10 @@ export default function ToolsTab({
       <section className="space-y-2 rounded-2xl border border-white/10 bg-white/5 p-4">
         <h2 className="text-lg font-bold">CSV import</h2>
         <p className="text-sm text-white/50">
-          Columns: code, name, company, confirmed. Adds or updates; never clears
-          check-ins.
+          Columns: code, name, company, confirmed, optional photo_url /
+          linkedin_url (aliases: photo, avatar, image, headshot, linkedin). Adds
+          or updates; never clears check-ins. Blank photo_url on re-import keeps
+          the existing photo.
         </p>
         <label className="block">
           <span className="sr-only">Choose CSV</span>

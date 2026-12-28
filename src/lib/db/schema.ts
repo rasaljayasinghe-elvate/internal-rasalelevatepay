@@ -463,6 +463,8 @@ export const eventGuests = pgTable("event_guests", {
   code: text("code").primaryKey(),
   name: text("name").notNull(),
   company: text("company"),
+  photoUrl: text("photo_url"),
+  linkedinUrl: text("linkedin_url"),
   confirmed: boolean("confirmed").notNull().default(false),
   isWalkIn: boolean("is_walk_in").notNull().default(false),
   checkedInAt: timestamp("checked_in_at"),
