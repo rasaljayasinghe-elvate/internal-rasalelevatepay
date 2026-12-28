@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { GuestPublic } from "@/lib/checkin/types";
+import CheckInSuccess from "../components/CheckInSuccess";
+import GuestAvatar from "../components/GuestAvatar";
 
 function extractCode(raw: string): string | null {
   const text = raw.trim();
@@ -307,12 +309,12 @@ export default function ScanTab({
           >
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/25" />
 
-            {status === "ok" && (
-              <div className="mb-4 flex items-center gap-3 text-emerald-300">
-                <span className="flex size-12 items-center justify-center rounded-full bg-emerald-500 text-2xl font-bold text-white">
-                  ✓
-                </span>
-                <p className="text-xl font-bold">Checked in</p>
+            {status === "ok" && guest && (
+              <div className="mb-4">
+                <CheckInSuccess guest={guest} />
+                <p className="mt-4 text-center text-sm text-emerald-200/80">
+                  Returning to scanner…
+                </p>
               </div>
             )}
 
@@ -336,18 +338,25 @@ export default function ScanTab({
               </div>
             )}
 
-            {guest && (
-              <div className="mb-5">
-                <p className="font-mono text-sm tracking-wider text-[#8b8cff]">
-                  {guest.code}
-                  {guest.confirmed ? " · Confirmed" : ""}
-                </p>
-                <h2 className="mt-1 text-[2rem] font-bold leading-tight tracking-tight text-white">
-                  {guest.name}
-                </h2>
-                {guest.company && (
-                  <p className="mt-2 text-lg leading-snug text-white/70">{guest.company}</p>
-                )}
+            {guest && status !== "ok" && (
+              <div className="mb-5 flex gap-4">
+                <GuestAvatar
+                  name={guest.name}
+                  photoUrl={guest.photoUrl}
+                  size="lg"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-sm tracking-wider text-[#8b8cff]">
+                    {guest.code}
+                    {guest.confirmed ? " · Confirmed" : ""}
+                  </p>
+                  <h2 className="mt-1 text-[1.75rem] font-bold leading-tight tracking-tight text-white sm:text-[2rem]">
+                    {guest.name}
+                  </h2>
+                  {guest.company && (
+                    <p className="mt-2 text-lg leading-snug text-white/70">{guest.company}</p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -360,12 +369,6 @@ export default function ScanTab({
               >
                 {pending ? "Saving…" : "Confirm attendance"}
               </button>
-            )}
-
-            {status === "ok" && (
-              <p className="mb-3 text-center text-sm text-emerald-200/80">
-                Returning to scanner…
-              </p>
             )}
 
             {(status === "already" || status === "unknown" || status === "err") && (

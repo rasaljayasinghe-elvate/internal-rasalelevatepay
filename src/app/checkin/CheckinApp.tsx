@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import type { GuestPublic } from "@/lib/checkin/types";
 import { CHECKIN_EVENT } from "@/lib/checkin/event";
 import ScanTab from "./tabs/ScanTab";
+import GalleryTab from "./tabs/GalleryTab";
 import ListTab from "./tabs/ListTab";
 import StatsTab from "./tabs/StatsTab";
 import WalkInTab from "./tabs/WalkInTab";
 import ToolsTab from "./tabs/ToolsTab";
 
-type Tab = "scan" | "list" | "stats" | "walkin" | "tools";
+type Tab = "scan" | "gallery" | "list" | "stats" | "walkin" | "tools";
 
 type Stats = {
   total: number;
@@ -21,6 +22,7 @@ type Stats = {
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "scan", label: "Scan" },
+  { id: "gallery", label: "Gallery" },
   { id: "list", label: "List" },
   { id: "stats", label: "Stats" },
   { id: "walkin", label: "Walk-in" },
@@ -140,6 +142,9 @@ export default function CheckinApp() {
             active={tab === "scan"}
           />
         </div>
+        {tab === "gallery" && (
+          <GalleryTab guests={guests} onChanged={refresh} loading={pending} />
+        )}
         {tab === "list" && (
           <ListTab guests={guests} onChanged={refresh} loading={pending} />
         )}
@@ -154,13 +159,13 @@ export default function CheckinApp() {
         }`}
         aria-hidden={sheetOpen}
       >
-        <div className="mx-auto flex max-w-xl items-stretch justify-between gap-0.5 px-1 pt-1">
+        <div className="mx-auto flex max-w-xl items-stretch justify-between gap-0.5 px-0.5 pt-1">
           {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`min-h-12 flex-1 rounded-lg px-1 py-2 text-xs font-semibold sm:text-sm ${
+              className={`min-h-12 flex-1 rounded-lg px-0.5 py-2 text-[10px] font-semibold sm:text-sm ${
                 tab === t.id
                   ? "bg-[#3536FD] text-white"
                   : "text-white/60 hover:bg-white/5"

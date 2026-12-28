@@ -36,6 +36,27 @@ export default function CheckinLayout({ children }: { children: React.ReactNode 
         .checkin-scanner #checkin-qr-reader__header_message {
           display: none !important;
         }
+        @keyframes checkin-pop {
+          0% { transform: scale(0.72); opacity: 0; }
+          60% { transform: scale(1.06); opacity: 1; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes checkin-ring {
+          0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+          100% { box-shadow: 0 0 0 18px rgba(52, 211, 153, 0); }
+        }
+        @keyframes checkin-check {
+          0% { transform: scale(0); opacity: 0; }
+          55% { transform: scale(1.2); opacity: 1; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+        .checkin-success-photo {
+          animation: checkin-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both,
+            checkin-ring 0.9s ease-out 0.15s both;
+        }
+        .checkin-success-check {
+          animation: checkin-check 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.25) 0.2s both;
+        }
       `}</style>
       {children}
     </div>

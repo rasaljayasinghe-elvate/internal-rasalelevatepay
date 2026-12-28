@@ -68,8 +68,11 @@ Separate shared-password gate for event ushers (not the Control Centre email
 allowlist). Set `CHECKIN_DOOR_SECRET` and `CHECKIN_IMPORT_TOKEN` in Netlify
 (copy from the Cursor Secrets card after generation). Guests live in
 `event_guests` (Netlify Database); import CSV/JSON after deploy — guest names
-are not committed. QR payloads are deep links like `/checkin/c/FD-023`; only a
-logged-in usher tapping **Confirm attendance** records a check-in.
+and photos are not committed. Optional `photo_url` / `linkedin_url` columns
+(or JSON fields) feed the Gallery face grid; blank `photo_url` on re-import
+preserves an existing photo. Ushers can also add a phone photo from Gallery /
+List. QR payloads are deep links like `/checkin/c/FD-023`; only a logged-in
+usher tapping **Confirm attendance** records a check-in.
 
 ## Main surfaces
 
@@ -106,7 +109,8 @@ periods of observations; snapshots are levels, not daily gains.
 - `POST /api/ingest/signups` — signup webhook (`Authorization: Bearer $INGEST_API_KEY` or `x-api-key`)
 - `POST /api/ingest/content` — content performance upsert (`posts[]`; same `INGEST_API_KEY`)
 - `POST /api/ingest/creators` — creators + campaign spend upsert (`creators[]` / `campaigns[]`; same key)
-- `POST /api/checkin/import` — guest list upsert (`guests[]` or CSV; `Authorization: Bearer $CHECKIN_IMPORT_TOKEN` or door session)
+- `POST /api/checkin/import` — guest list upsert (`guests[]` or CSV with optional `photo_url` / `linkedin_url`; `Authorization: Bearer $CHECKIN_IMPORT_TOKEN` or door session)
+- `PATCH /api/checkin/guests/:code/photo` — set guest `photoUrl` / `linkedinUrl` (door session)
 
 Human-in-the-loop only: discovery never auto-sends outreach or spends budget.
 

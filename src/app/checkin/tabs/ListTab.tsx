@@ -2,6 +2,8 @@
 
 import { useMemo, useState, useTransition } from "react";
 import type { GuestPublic } from "@/lib/checkin/types";
+import GuestAvatar from "../components/GuestAvatar";
+import PhotoPickerButton from "../components/PhotoPickerButton";
 
 function formatColombo(iso: string | null): string {
   if (!iso) return "—";
@@ -127,6 +129,7 @@ export default function ListTab({
               }`}
             >
               <div className="flex items-center gap-3">
+                <GuestAvatar name={g.name} photoUrl={g.photoUrl} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-base font-semibold leading-tight">{g.name}</p>
                   <p className="mt-0.5 truncate text-sm text-white/55">
@@ -138,6 +141,14 @@ export default function ListTab({
                     {g.isWalkIn ? " · Walk-in" : ""}
                     {inAt ? ` · In ${formatColombo(inAt)}` : ""}
                   </p>
+                  <div className="mt-2">
+                    <PhotoPickerButton
+                      code={g.code}
+                      hasPhoto={Boolean(g.photoUrl)}
+                      onSaved={onChanged}
+                      compact
+                    />
+                  </div>
                 </div>
                 {inAt ? (
                   <button

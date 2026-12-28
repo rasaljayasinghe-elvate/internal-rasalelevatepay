@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import type { GuestPublic } from "@/lib/checkin/types";
+import CheckInSuccess from "../../components/CheckInSuccess";
+import GuestAvatar from "../../components/GuestAvatar";
 
 function formatColombo(iso: string | null): string {
   if (!iso) return "—";
@@ -45,12 +47,31 @@ export default function ConfirmPanel({ guest: initial }: { guest: GuestPublic })
 
   const already = Boolean(guest.checkedInAt);
 
+  if (kind === "ok") {
+    return (
+      <div className="mt-8 rounded-3xl bg-emerald-950/80 px-5 py-8">
+        <CheckInSuccess guest={guest} />
+        <a
+          href="/checkin"
+          className="mt-8 block w-full rounded-xl border border-white/20 py-3.5 text-center text-base font-medium text-white/80"
+        >
+          Back to scanner
+        </a>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-8">
       <div className="rounded-2xl border border-white/15 bg-white/5 px-5 py-6">
-        <p className="font-mono text-sm tracking-wider text-[#8b8cff]">{guest.code}</p>
-        <h2 className="mt-2 text-3xl font-bold leading-tight tracking-tight">{guest.name}</h2>
-        {guest.company && <p className="mt-2 text-lg text-white/70">{guest.company}</p>}
+        <div className="flex gap-4">
+          <GuestAvatar name={guest.name} photoUrl={guest.photoUrl} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="font-mono text-sm tracking-wider text-[#8b8cff]">{guest.code}</p>
+            <h2 className="mt-2 text-3xl font-bold leading-tight tracking-tight">{guest.name}</h2>
+            {guest.company && <p className="mt-2 text-lg text-white/70">{guest.company}</p>}
+          </div>
+        </div>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
           <span
             className={`rounded-lg px-3 py-1.5 font-medium ${
@@ -78,11 +99,9 @@ export default function ConfirmPanel({ guest: initial }: { guest: GuestPublic })
         <p
           role="status"
           className={`mt-4 rounded-xl px-4 py-3 text-base font-medium ${
-            kind === "ok"
-              ? "bg-emerald-500/20 text-emerald-100"
-              : kind === "warn"
-                ? "bg-amber-500/20 text-amber-100"
-                : "bg-red-500/20 text-red-100"
+            kind === "warn"
+              ? "bg-amber-500/20 text-amber-100"
+              : "bg-red-500/20 text-red-100"
           }`}
         >
           {message}

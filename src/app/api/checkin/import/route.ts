@@ -7,12 +7,17 @@ import { parseGuestCsv } from "@/lib/checkin/csv";
 import { upsertGuests, type GuestUpsert } from "@/lib/checkin/guests";
 import { databaseErrorMessage } from "@/lib/db";
 
+export const runtime = "nodejs";
+
 /**
  * CSV (session) or JSON (Bearer CHECKIN_IMPORT_TOKEN) guest upsert.
  * Never clears existing check-ins.
+ * Empty photo_url / linkedin_url on re-import preserves existing values.
  *
- * JSON body: { guests: [{ code, name, company?, confirmed? }] }
+ * JSON body: { guests: [{ code, name, company?, confirmed?, photo_url?, linkedin_url? }] }
  * or { rows: [...] } / bare array.
+ *
+ * Payload may include base64 thumbnails (~1–2 MB for ~60 guests).
  */
 export async function POST(req: Request) {
   const tokenOk = authorizeCheckinImport(req);
@@ -68,6 +73,15 @@ export async function POST(req: Request) {
   }
 }
 
+function pickField(row: Record<string, unknown>, keys: string[]): unknown {
+  for (const key of keys) {
+    if (key in row && row[key] != null && String(row[key]).trim() !== "") {
+      return row[key];
+    }
+  }
+  return null;
+}
+
 function normalizeJsonRows(items: unknown[]): GuestUpsert[] {
   const out: GuestUpsert[] = [];
   for (const item of items) {
@@ -86,7 +100,28 @@ function normalizeJsonRows(items: unknown[]): GuestUpsert[] {
       row.confirmed === "yes" ||
       row.confirmed === 1 ||
       row.confirmed === "1";
-    out.push({ code, name, company, confirmed });
+    const photoRaw = pickField(row, [
+      "photoUrl",
+      "photo_url",
+      "photo",
+      "avatar",
+      "image",
+      "headshot",
+    ]);
+    const linkedinRaw = pickField(row, [
+      "linkedinUrl",
+      "linkedin_url",
+      "linkedin",
+      "linkedin_profile",
+    ]);
+    out.push({
+      code,
+      name,
+      company,
+      confirmed,
+      photoUrl: photoRaw == null ? null : String(photoRaw),
+      linkedinUrl: linkedinRaw == null ? null : String(linkedinRaw),
+    });
   }
   return out;
 }

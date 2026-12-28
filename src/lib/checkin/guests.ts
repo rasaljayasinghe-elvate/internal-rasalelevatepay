@@ -1,5 +1,6 @@
 import { and, asc, eq, ilike, isNotNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { normalizeLinkedinUrl, normalizePhotoUrl } from "./photo";
 import type { GuestPublic, GuestUpsert } from "./types";
 
 export type { GuestPublic, GuestUpsert };
@@ -10,6 +11,8 @@ export function toPublicGuest(g: EventGuest): GuestPublic {
     code: g.code,
     name: g.name,
     company: g.company,
+    photoUrl: g.photoUrl,
+    linkedinUrl: g.linkedinUrl,
     confirmed: g.confirmed,
     isWalkIn: g.isWalkIn,
     checkedInAt: g.checkedInAt ? g.checkedInAt.toISOString() : null,
@@ -135,8 +138,49 @@ export async function addWalkIn(name: string, company?: string | null): Promise<
   return inserted[0]!;
 }
 
+export type GuestPhotoUpdate = {
+  photoUrl?: string | null;
+  linkedinUrl?: string | null;
+};
+
+/**
+ * Update guest photo / LinkedIn. Pass null to clear a field; omit to leave unchanged.
+ */
+export async function updateGuestMedia(
+  code: string,
+  patch: GuestPhotoUpdate,
+): Promise<EventGuest | null> {
+  const normalized = normalizeCode(code);
+  if (!normalized) return null;
+
+  const set: {
+    photoUrl?: string | null;
+    linkedinUrl?: string | null;
+    updatedAt: Date;
+  } = { updatedAt: new Date() };
+
+  if ("photoUrl" in patch) {
+    const photo = normalizePhotoUrl(patch.photoUrl);
+    if (!photo.ok) throw new Error(photo.error);
+    set.photoUrl = photo.value;
+  }
+  if ("linkedinUrl" in patch) {
+    const li = normalizeLinkedinUrl(patch.linkedinUrl);
+    if (!li.ok) throw new Error(li.error);
+    set.linkedinUrl = li.value;
+  }
+
+  const updated = await db
+    .update(schema.eventGuests)
+    .set(set)
+    .where(eq(schema.eventGuests.code, normalized))
+    .returning();
+  return updated[0] ?? null;
+}
+
 /**
  * Upsert guests by code. Never clears existing check-ins.
+ * Empty incoming photo_url / linkedin_url preserves existing values on conflict.
  */
 export async function upsertGuests(rows: GuestUpsert[]): Promise<{ upserted: number }> {
   let upserted = 0;
@@ -150,12 +194,49 @@ export async function upsertGuests(rows: GuestUpsert[]): Promise<{ upserted: num
     const confirmed = Boolean(row.confirmed);
     const company = row.company?.trim() || null;
 
+    const photoRaw = row.photoUrl?.trim() || null;
+    const linkedinRaw = row.linkedinUrl?.trim() || null;
+
+    let photoUrl: string | null = null;
+    if (photoRaw) {
+      const photo = normalizePhotoUrl(photoRaw);
+      if (!photo.ok) throw new Error(`${code}: ${photo.error}`);
+      photoUrl = photo.value;
+    }
+
+    let linkedinUrl: string | null = null;
+    if (linkedinRaw) {
+      const li = normalizeLinkedinUrl(linkedinRaw);
+      if (!li.ok) throw new Error(`${code}: ${li.error}`);
+      linkedinUrl = li.value;
+    }
+
+    const conflictSet: {
+      name: string;
+      company: string | null;
+      confirmed: boolean;
+      updatedAt: Date;
+      photoUrl?: string | null;
+      linkedinUrl?: string | null;
+    } = {
+      name,
+      company,
+      confirmed,
+      updatedAt: now,
+      // intentionally omit checkedInAt / checkedInBy / isWalkIn
+    };
+    // Preserve existing photo/LinkedIn when the import row leaves them blank.
+    if (photoUrl) conflictSet.photoUrl = photoUrl;
+    if (linkedinUrl) conflictSet.linkedinUrl = linkedinUrl;
+
     await db
       .insert(schema.eventGuests)
       .values({
         code,
         name,
         company,
+        photoUrl,
+        linkedinUrl,
         confirmed,
         isWalkIn: false,
         createdAt: now,
@@ -163,13 +244,7 @@ export async function upsertGuests(rows: GuestUpsert[]): Promise<{ upserted: num
       })
       .onConflictDoUpdate({
         target: schema.eventGuests.code,
-        set: {
-          name,
-          company,
-          confirmed,
-          updatedAt: now,
-          // intentionally omit checkedInAt / checkedInBy / isWalkIn
-        },
+        set: conflictSet,
       });
     upserted += 1;
   }
